@@ -103,6 +103,15 @@ classify it `pending`. Plaud never returns participants: classify a Plaud
 recording on its title alone (a title deny rule → `denied`, a title allow
 rule → `allowed`, no match → `pending`).
 
+Then one judgment check the rules cannot make: calls about Moder, Miguel's
+day job, are excluded by default. Transcription often renders "Moder" as
+"Motor", so a title or participant that reads as Moder under either spelling
+(a Moder project, team, client or colleague; a Moder email domain) is
+`denied`, whatever an allow rule says. Decide on the title and participants
+only. When it is unclear, as with "motor" in a car or engine context or a
+title that merely contains "mod", leave the recording to the rules above;
+do not deny it.
+
 You never open a `denied` or `pending` recording. Not its transcript, not its
 notes, not its summary. Client engagements are confidential and the deny list
 exists so they never reach this step; when in doubt, `pending`.
