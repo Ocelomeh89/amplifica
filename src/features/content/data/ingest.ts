@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IngestPayload } from "@/features/content/engine/schema";
-import type { ContentIdeaInsert, ContentSourceInsert, Json } from "@/shared/supabase/database.types";
+import type { ContentIdeaInsert, ContentSourceInsert } from "@/shared/supabase/database.types";
+import { toJson } from "./db";
 
 /**
  * The two writes the ingest endpoint needs, as an interface so the mapping
@@ -44,7 +45,7 @@ export async function ingestPayload(
     url: s.url ?? null,
     occurred_at: s.occurred_at ?? null,
     status: s.status,
-    meta: (s.meta ?? {}) as unknown as Json,
+    meta: toJson(s.meta ?? {}),
   }));
 
   const written = sourceRows.length > 0 ? await db.upsertSources(sourceRows) : [];
@@ -80,7 +81,7 @@ export async function ingestPayload(
       belief_attacked: i.belief_attacked,
       value_to_listener: i.value_to_listener,
       why_it_stops: i.why_it_stops,
-      outline: i.outline as unknown as Json,
+      outline: toJson(i.outline),
       quote: i.quote,
       quote_ref: i.quote_ref,
       pillar: i.pillar,

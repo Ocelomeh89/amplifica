@@ -1,6 +1,4 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
 import { pickSnapshots } from "@/features/content/engine/snapshots";
 import type { Format } from "@/features/content/engine/types";
 import { partitionUnused } from "@/features/content/engine/unused";
@@ -10,6 +8,7 @@ import type { FocusRow } from "./review/focus";
 import type { ContentReview } from "@/shared/supabase/database.types";
 import { summarizeDraft, type DraftState } from "@/features/content/engine/drafts";
 import type { RecreateOption } from "@/features/content/engine/recreate";
+import { fromJson, type Client as Db } from "./db";
 import { STALE_PENDING_MINUTES } from "@/features/content/engine/recreate";
 import type { OpenRecreation } from "./recreate/recreate";
 import type { SharpenRow } from "./sharpen/sharpen";
@@ -20,10 +19,12 @@ import { PILLAR_SLUGS, pillarBalance, type PillarSlug } from "@/features/content
 // Reads behind the /content pages. Every query is scoped to the user as well
 // as to RLS. The pages stay routing and layout; the Supabase calls live here.
 
-type Db = SupabaseClient<Database>;
 
 // The pages have always rendered empty on a failed read rather than erroring.
 const must = <T>(res: { data: T }): T => res.data;
+const rowsOf = <T>(res: { data: T[] | null }): T[] => res.data ?? [];
+/** Stands in for a query with nothing to look up. */
+const NOTHING = { data: null };
 
 // ---- Inbox ----------------------------------------------------------------
 
@@ -34,7 +35,7 @@ export async function loadInbox(db: Db, userId: string, focus: ActiveFocus) {
     loadPendingSources(db, userId),
   ]);
   // Stale inbox ideas live in the Never used view, not here.
-  const { shown, hidden } = splitHidden(must(ideas) ?? [], focus);
+  const { shown, hidden } = splitHidden(rowsOf(ideas), focus);
   return { ideas: partitionUnused(shown, new Date()).fresh, pending, hidden: hidden.length };
 }
 
@@ -45,7 +46,7 @@ export async function loadPendingSources(db: Db, userId: string) {
     .eq("user_id", userId)
     .eq("status", "pending")
     .order("occurred_at", { ascending: false });
-  return must(res) ?? [];
+  return rowsOf(res);
 }
 
 /** Source rows and same-recording ideas for the ideas on screen. */
@@ -53,12 +54,12 @@ export async function loadInboxLinks(db: Db, userId: string, sourceIds: string[]
   const [sources, chainMates] = await Promise.all([
     sourceIds.length
       ? db.from("content_sources").select("id, url, kind, angle:meta->>angle").eq("user_id", userId).in("id", sourceIds)
-      : Promise.resolve({ data: [] as { id: string; url: string | null; kind: string; angle: string | null }[], error: null }),
+      : NOTHING,
     chainIds.length
       ? db.from("content_ideas").select("id, format, chain_id").eq("user_id", userId).in("chain_id", chainIds).neq("status", "gating")
-      : Promise.resolve({ data: [] as { id: string; format: Format; chain_id: string | null }[], error: null }),
+      : NOTHING,
   ]);
-  return { sources: must(sources) ?? [], chainMates: must(chainMates) ?? [] };
+  return { sources: rowsOf(sources), chainMates: rowsOf(chainMates) };
 }
 
 // ---- Queues and the week plan ----------------------------------------------
@@ -72,7 +73,7 @@ export async function loadQueued(db: Db, userId: string) {
     .eq("status", "queued")
     .order("queue_rank", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
-  return partitionUnused(must(res) ?? [], new Date()).fresh;
+  return partitionUnused(rowsOf(res), new Date()).fresh;
 }
 
 // ---- One idea ---------------------------------------------------------------
@@ -89,7 +90,7 @@ export async function loadIdeaContext(db: Db, userId: string, idea: IdeaRow) {
   const [source, mates, post] = await Promise.all([
     idea.source_id
       ? db.from("content_sources").select("*").eq("id", idea.source_id).eq("user_id", userId).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
+      : NOTHING,
     idea.chain_id
       ? db
           .from("content_ideas")
@@ -98,7 +99,7 @@ export async function loadIdeaContext(db: Db, userId: string, idea: IdeaRow) {
           .eq("user_id", userId)
           .neq("id", idea.id)
           .neq("status", "gating")
-      : Promise.resolve({ data: [] as { id: string; format: Format; hook: string; status: string }[], error: null }),
+      : NOTHING,
     db
       .from("content_posts")
       .select("*")
@@ -118,7 +119,7 @@ export async function loadIdeaContext(db: Db, userId: string, idea: IdeaRow) {
     snapshot = pickSnapshots(rows ?? []).get(postRow.id) ?? null;
   }
 
-  return { source: must(source), mates: must(mates) ?? [], post: postRow, snapshot };
+  return { source: must(source), mates: rowsOf(mates), post: postRow, snapshot };
 }
 
 // ---- Sources page -----------------------------------------------------------
@@ -144,7 +145,7 @@ export async function loadSourcesPage(db: Db, userId: string) {
       .order("created_at", { ascending: false })
       .limit(20),
   ]);
-  return { rules: must(rules) ?? [], pending, recent: must(recent) ?? [], plaud: must(plaud) ?? [], found: must(found) ?? [] };
+  return { rules: rowsOf(rules), pending, recent: rowsOf(recent), plaud: rowsOf(plaud), found: rowsOf(found) };
 }
 
 // ---- Never used and drafts ---------------------------------------------------
@@ -153,7 +154,7 @@ export async function loadSourcesPage(db: Db, userId: string) {
 export async function loadUnused(db: Db, userId: string, focus: ActiveFocus) {
   const res = await db.from("content_ideas").select("*").eq("user_id", userId).in("status", ["inbox", "queued"]);
   // A Reel idea the skip list hides is not listed here; queued ideas never are hidden.
-  const rows = (must(res) ?? []).filter((i) => i.status !== "inbox" || !splitHidden([i], focus).hidden.length);
+  const rows = rowsOf(res).filter((i) => i.status !== "inbox" || !splitHidden([i], focus).hidden.length);
   const { unused } = partitionUnused(rows, new Date());
   const drafts = await loadDraftStates(db, userId, unused.map((i) => i.id));
   return { ideas: unused, drafts };
@@ -164,7 +165,7 @@ export async function loadDraftStates(db: Db, userId: string, ideaIds: string[])
   if (ideaIds.length === 0) return {};
   const res = await db.from("content_drafts").select("idea_id, version, stage, lint").eq("user_id", userId).in("idea_id", ideaIds);
   const byIdea = new Map<string, { version: number; stage: string; lint: unknown }[]>();
-  for (const r of must(res) ?? []) byIdea.set(r.idea_id, [...(byIdea.get(r.idea_id) ?? []), r]);
+  for (const r of rowsOf(res)) byIdea.set(r.idea_id, [...(byIdea.get(r.idea_id) ?? []), r]);
   const out: Record<string, DraftState> = {};
   for (const [id, rows] of byIdea) {
     const s = summarizeDraft(rows);
@@ -192,8 +193,8 @@ export async function loadSharpenStates(
   ]);
   const blocked: Record<string, string> = {};
   for (const i of ideas) if (i.obsidian_path) blocked[i.id] = "Already drafted.";
-  for (const r of must(drafts) ?? []) blocked[r.idea_id] = "Already drafted.";
-  for (const r of must(briefs) ?? []) if (!blocked[r.idea_id]) blocked[r.idea_id] = "This idea is in today's brief.";
+  for (const r of rowsOf(drafts)) blocked[r.idea_id] = "Already drafted.";
+  for (const r of rowsOf(briefs)) if (!blocked[r.idea_id]) blocked[r.idea_id] = "This idea is in today's brief.";
   return { sharpens: Object.fromEntries(live), blocked };
 }
 
@@ -221,7 +222,7 @@ const OPEN_DAYS = 7;
  */
 export async function loadOpenRecreations(db: Db, userId: string, now: Date): Promise<OpenRecreation[]> {
   const since = new Date(now.getTime() - OPEN_DAYS * 86_400_000).toISOString();
-  const rows = must(
+  const rows = rowsOf(
     await db
       .from("content_recreations")
       .select("id, source_post_id, mode, status, options, error, idea_id, created_at")
@@ -230,12 +231,11 @@ export async function loadOpenRecreations(db: Db, userId: string, now: Date): Pr
       // Live cards stay however old, or an old ready card becomes unreachable; only failed ones age out.
       .or(`status.in.(pending,ready),created_at.gte.${since}`)
       .order("created_at", { ascending: false })
-  ) ?? [];
+  );
   if (rows.length === 0) return [];
 
   const postIds = Array.from(new Set(rows.map((r) => r.source_post_id)));
-  const posts =
-    must(await db.from("content_posts").select("id, thumbnail_url, caption").eq("user_id", userId).in("id", postIds)) ?? [];
+  const posts = rowsOf(await db.from("content_posts").select("id, thumbnail_url, caption").eq("user_id", userId).in("id", postIds));
   const byId = new Map(posts.map((p) => [p.id, p]));
   const staleBefore = now.getTime() - STALE_PENDING_MINUTES * 60_000;
 
@@ -247,7 +247,7 @@ export async function loadOpenRecreations(db: Db, userId: string, now: Date): Pr
       source_post_id: r.source_post_id,
       mode: r.mode,
       status: stale ? "failed" : r.status,
-      options: (r.options ?? []) as unknown as RecreateOption[],
+      options: fromJson<RecreateOption[]>(r.options ?? []),
       error: stale ? "Timed out" : r.error,
       idea_id: r.idea_id,
       created_at: r.created_at,
@@ -275,13 +275,13 @@ export async function loadGateFailed(db: Db, userId: string): Promise<GateFailed
     .order("updated_at", { ascending: false })
     .limit(50);
   if (error) throw new Error(`gate failed ideas: ${error.message}`);
-  const rows = (data ?? []) as { id: string; title: string; format: Format; source_id: string | null; gate: unknown }[];
+  const rows = data ?? [];
   const sourceIds = Array.from(new Set(rows.map((r) => r.source_id).filter((x): x is string => x !== null)));
   const titles = new Map<string, string>();
   if (sourceIds.length > 0) {
     const { data: sources, error: e2 } = await db.from("content_sources").select("id, title").eq("user_id", userId).in("id", sourceIds);
     if (e2) throw new Error(`gate failed sources: ${e2.message}`);
-    for (const s of (sources ?? []) as { id: string; title: string }[]) titles.set(s.id, s.title);
+    for (const s of sources ?? []) titles.set(s.id, s.title);
   }
   return rows.map((r) => ({
     id: r.id,
@@ -305,7 +305,7 @@ export async function loadPillarBalance(db: Db, userId: string, now: Date): Prom
     ...((ideas.data ?? []) as { pillar: string; gate: { checked_at?: string; result?: { verdict?: string } } | null }[])
       .filter((i) => i.gate?.result?.verdict === "pass" && i.gate.checked_at)
       .map((i) => ({ pillar: i.pillar, at: i.gate!.checked_at! })),
-    ...((posts.data ?? []) as { message: string; posted_at: string }[]).map((p) => ({ pillar: p.message, at: p.posted_at })),
+    ...rowsOf(posts).map((p) => ({ pillar: p.message, at: p.posted_at })),
   ];
   return pillarBalance(rows, now);
 }
@@ -315,13 +315,13 @@ export async function loadPillarBalance(db: Db, userId: string, now: Date): Prom
 /** The given week's stored review, or the newest; `weeks` lists the stored week starts, newest first, up to 12. */
 export async function loadReview(db: Db, userId: string, weekStart: string | null): Promise<{ row: ContentReview | null; weeks: string[] }> {
   const res = await db.from("content_reviews").select("*").eq("user_id", userId).order("week_start", { ascending: false }).limit(12);
-  const rows = (must(res) ?? []) as ContentReview[];
+  const rows = rowsOf(res);
   const weeks = rows.map((r) => r.week_start);
   if (weekStart === null) return { row: rows[0] ?? null, weeks };
   const listed = rows.find((r) => r.week_start === weekStart);
   if (listed) return { row: listed, weeks };
   const one = await db.from("content_reviews").select("*").eq("user_id", userId).eq("week_start", weekStart).limit(1);
-  return { row: ((must(one) ?? []) as ContentReview[])[0] ?? null, weeks };
+  return { row: rowsOf(one)[0] ?? null, weeks };
 }
 
 /** Skips running on the review day, lifted ones included (the page offers Bring back on the rest), hooks first. */
@@ -333,5 +333,5 @@ export async function loadReviewSkips(db: Db, userId: string, reviewDay: string)
     .eq("kind", "skip")
     .lte("starts_on", reviewDay)
     .gt("ends_on", reviewDay);
-  return ((must(res) ?? []) as FocusRow[]).sort((a, b) => (a.dimension === b.dimension ? b.total - a.total || a.value.localeCompare(b.value) : a.dimension === "hook_type" ? -1 : 1));
+  return rowsOf(res).sort((a, b) => (a.dimension === b.dimension ? b.total - a.total || a.value.localeCompare(b.value) : a.dimension === "hook_type" ? -1 : 1));
 }

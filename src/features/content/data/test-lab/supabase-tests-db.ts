@@ -1,5 +1,5 @@
 import { WINDOW_DAYS, scorePosts } from "@/features/content/engine/baseline";
-import { chicagoIsoDate } from "@/features/content/engine/best-times";
+import { chicagoDayStart, chicagoIsoDate } from "@/features/content/engine/best-times";
 import { controlRecipe, evidenceCounts, outcomeOf } from "@/features/content/engine/experiments";
 import { evidenceWithoutSkipped, focusCounts, isSkipped, type ExtraOutcome } from "@/features/content/engine/focus";
 import { RECENT_HOOK_DAYS } from "@/features/content/engine/recreate";
@@ -8,7 +8,6 @@ import { PROPOSALS_PER_DAY, STALE_PROPOSING_MINUTES, median24h, outcomesOf } fro
 import { fromJson, queries, toJson, type Client } from "../db";
 import { DAY, MINUTE } from "../job";
 import { loadPostsForMath } from "../metrics/performance";
-import { chicagoDayStart } from "../recreate/recreate";
 import { activeFocus, type FocusRow } from "../review/focus";
 import { supabaseFocusDb } from "../review/supabase-focus-db";
 import { hookOf, loadHeldIdeaIds } from "../shared-reads";

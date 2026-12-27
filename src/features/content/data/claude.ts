@@ -40,13 +40,13 @@ export interface IdeaGenerator {
 }
 
 type MessagesClient = {
-  messages: { create(args: Record<string, unknown>): Promise<{ stop_reason?: string; content: { type: string; input?: unknown }[] }> };
+  messages: { create(args: Anthropic.MessageCreateParamsNonStreaming): Promise<{ stop_reason?: string | null; content: { type: string; input?: unknown }[] }> };
 };
 
 export function claudeToolCaller(client: MessagesClient): ToolCaller {
   return {
     async call({ system, text, pdf, image, tool, maxTokens = 8000, model = CLAUDE_MODEL }) {
-      const content: Record<string, unknown>[] = [];
+      const content: Anthropic.ContentBlockParam[] = [];
       if (pdf) {
         content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.base64 } });
       }
@@ -56,7 +56,7 @@ export function claudeToolCaller(client: MessagesClient): ToolCaller {
         model,
         max_tokens: maxTokens,
         system: `${system}\n\nAnswer only by calling the ${tool.name} tool.`,
-        tools: [{ name: tool.name, description: tool.description, input_schema: tool.schema }],
+        tools: [{ name: tool.name, description: tool.description, input_schema: { type: "object", ...tool.schema } }],
         tool_choice: { type: "auto" },
         messages: [{ role: "user", content }],
       });
@@ -90,12 +90,12 @@ function requireKey(): string {
 }
 
 export function anthropicIdeaGenerator(): IdeaGenerator {
-  return claudeIdeaGenerator(new Anthropic(CLAUDE_CLIENT_OPTIONS(requireKey())) as unknown as MessagesClient);
+  return claudeIdeaGenerator(new Anthropic(CLAUDE_CLIENT_OPTIONS(requireKey())));
 }
 
 /** A call with a time budget passes a shorter timeout and no retry; Recreate keeps the defaults. */
 export function anthropicToolCaller(opts?: { timeoutMs?: number; maxRetries?: number }): ToolCaller {
-  return claudeToolCaller(new Anthropic(CLAUDE_CLIENT_OPTIONS(requireKey(), opts)) as unknown as MessagesClient);
+  return claudeToolCaller(new Anthropic(CLAUDE_CLIENT_OPTIONS(requireKey(), opts)));
 }
 
 /** The API key is checked before a job is recorded, so a missing key leaves no row and costs none of the daily cap. */

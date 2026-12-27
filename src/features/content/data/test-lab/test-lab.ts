@@ -30,7 +30,7 @@ import {
 } from "@/features/content/engine/test-lab-card";
 import { pickQuestions, type Held, type PickerInput, type Question } from "@/features/content/engine/test-lab-picker";
 import { MAX_DROPPED, PROPOSALS_PER_DAY, STALE_PROPOSING_MINUTES, type VersionLabel } from "@/features/content/engine/test-lab-verdict";
-import { chicagoIsoDate } from "@/features/content/engine/best-times";
+import { chicagoDayStart, chicagoIsoDate } from "@/features/content/engine/best-times";
 import {
   DOUBLE_DOWN_MIN_WEEKS,
   shouldPromote,
@@ -40,7 +40,6 @@ import {
 } from "@/features/content/engine/test-lab-verdict";
 import { addedFigures, gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { ToolCaller } from "../claude";
-import { chicagoDayStart } from "../recreate/recreate";
 import { MINUTE, messageOf } from "../job";
 
 // Trial Reel tests (slice B): the flow, over a TestsDb so every branch is testable without a database.

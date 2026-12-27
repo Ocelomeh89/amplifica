@@ -7,7 +7,7 @@ import { FIND_NOW_DAILY_CAP } from "@/features/content/engine/discovery";
 import { addSuggestion, declineSuggestion } from "./discovery";
 import { runDiscovery } from "./discovery-run";
 import { requireContentOwner } from "../owner";
-import { chicagoDayStart } from "../recreate/recreate";
+import { chicagoDayStart } from "@/features/content/engine/best-times";
 import { supabaseDiscoveryDb } from "./supabase-discovery-db";
 
 // The Creators page's suggestion block. Each action opens with the owner gate; the writes go through

@@ -24,6 +24,16 @@ export function chicagoIsoDate(date: Date): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+/** The instant the current America/Chicago calendar day began. */
+export function chicagoDayStart(now: Date): Date {
+  const iso = chicagoIsoDate(now);
+  for (const offset of [5, 6]) {
+    const candidate = new Date(Date.parse(`${iso}T00:00:00Z`) + offset * 3_600_000);
+    if (chicagoIsoDate(candidate) === iso && chicagoIsoDate(new Date(candidate.getTime() - 1)) !== iso) return candidate;
+  }
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + 6 * 3_600_000);
+}
+
 export function tierFor(count: number): Tier {
   return count === 0 ? "none" : count === 1 ? "one data point" : count === 2 ? "thin" : "usable";
 }

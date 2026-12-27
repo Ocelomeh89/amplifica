@@ -1,5 +1,5 @@
 import { NO_MULTIPLIER, type Multiplier } from "@/features/content/engine/baseline";
-import { chicagoIsoDate } from "@/features/content/engine/best-times";
+import { chicagoDayStart, chicagoIsoDate } from "@/features/content/engine/best-times";
 import {
   NEW_FORMAT,
   candidateTests,
@@ -47,7 +47,6 @@ import { gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { Topic } from "../topics";
 import { EMPTY_FOCUS, evidenceWithoutSkipped, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
 import type { CompetitorPostRow } from "../competitors/competitors";
-import { chicagoDayStart } from "../recreate/recreate";
 import { MINUTE, messageOf } from "../job";
 
 // Slice 5: the day's briefs. Everything here runs against TodayDb so the flow is tested

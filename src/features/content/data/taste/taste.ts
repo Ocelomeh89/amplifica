@@ -15,7 +15,7 @@ import {
   type RuleStatus,
 } from "@/features/content/engine/taste";
 import type { ToolCaller } from "../claude";
-import { chicagoDayStart } from "../recreate/recreate";
+import { chicagoDayStart } from "@/features/content/engine/best-times";
 import { MINUTE, messageOf } from "../job";
 
 // The taste loop, behind an interface so every branch is testable without a database:

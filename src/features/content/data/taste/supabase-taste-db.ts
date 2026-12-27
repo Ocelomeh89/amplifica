@@ -1,6 +1,6 @@
 import { PROPOSALS_DAILY_CAP } from "@/features/content/engine/taste";
 import { queries, type Client } from "../db";
-import { chicagoDayStart } from "../recreate/recreate";
+import { chicagoDayStart } from "@/features/content/engine/best-times";
 import type { NoteRow, RuleRow, TasteDb } from "./taste";
 
 const NOTE_COLUMNS = "id, idea_id, chips, text, source, proposal_id, created_at";

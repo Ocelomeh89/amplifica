@@ -1,7 +1,7 @@
 import type { Json } from "@/shared/supabase/database.types";
 import { DROPPED_OUTCOMES } from "@/features/content/engine/discovery";
 import { fromJson, queries, toJson, type Client } from "../db";
-import { chicagoDayStart } from "../recreate/recreate";
+import { chicagoDayStart } from "@/features/content/engine/best-times";
 import { buildDiscoveryPage, type CandidateRow, type DiscoveryDb, type DiscoveryPage } from "./discovery";
 
 const CREATOR_COLUMNS = "id, username, status, last_pulled_at, last_pull_status, suggested_at";

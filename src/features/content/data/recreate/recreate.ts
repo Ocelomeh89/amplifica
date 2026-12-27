@@ -1,7 +1,6 @@
 import { chicagoIsoDate } from "@/features/content/engine/best-times";
 import {
   RECREATE_DAILY_CAP,
-  STALE_PENDING_MINUTES,
   RECREATE_TOOL_NAME,
   recreateOutputSchema,
   recreateSystemPrompt,
@@ -18,8 +17,8 @@ import type { WinnerInsights } from "@/features/content/engine/winners";
 import type { ToolCaller } from "../claude";
 import { gateColumns, gateOptions } from "../gate/brand-gate";
 import type { Topic } from "../topics";
-import { EMPTY_FOCUS, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
-import { MINUTE, messageOf } from "../job";
+import type { ActiveFocus } from "@/features/content/engine/focus";
+import { NOT_REPLACEABLE, capReached, checkedOption, goneError, parsedOrThrow, pickCard, reviewContext, runCard, staleBefore } from "../cards";
 
 export const NO_BRAND_OPTION = "None of the options met the brand standard.";
 
@@ -79,31 +78,17 @@ export interface RecreateDb {
 export type StartResult = { ok: true; id: string } | { ok: false; error: string; liveId?: string };
 
 const LIVE_EXISTS = "There is already a card for this post in your Inbox.";
-const GONE = "These options are no longer available.";
-
-/** The instant the current America/Chicago calendar day began. */
-export function chicagoDayStart(now: Date): Date {
-  const iso = chicagoIsoDate(now);
-  for (const offset of [5, 6]) {
-    const candidate = new Date(Date.parse(`${iso}T00:00:00Z`) + offset * 3_600_000);
-    if (chicagoIsoDate(candidate) === iso && chicagoIsoDate(new Date(candidate.getTime() - 1)) !== iso) return candidate;
-  }
-  return new Date(Date.parse(`${iso}T00:00:00Z`) + 6 * 3_600_000);
-}
 
 /** The post exists and is tagged; any dead pending run of it is cleared so it cannot block a new one. */
 async function checkPost(db: RecreateDb, postId: string, now: Date): Promise<string | null> {
   const post = await db.sourceBasics(postId);
   if (!post) return "That post was not found.";
   if (post.tagged_at === null) return "Tag this post first.";
-  await db.expireStale(postId, new Date(now.getTime() - STALE_PENDING_MINUTES * MINUTE).toISOString());
+  await db.expireStale(postId, staleBefore(now));
   return null;
 }
 
-async function checkCap(db: RecreateDb, now: Date): Promise<string | null> {
-  const used = await db.countSince(chicagoDayStart(now).toISOString());
-  return used >= RECREATE_DAILY_CAP ? `That's ${RECREATE_DAILY_CAP} recreations today. Try again tomorrow.` : null;
-}
+const checkCap = (db: RecreateDb, now: Date) => capReached(db, RECREATE_DAILY_CAP, "recreations", now);
 
 export async function startRecreation(db: RecreateDb, postId: string, mode: RecreateMode, now: Date): Promise<StartResult> {
   const postError = await checkPost(db, postId, now);
@@ -120,69 +105,48 @@ export async function startRecreation(db: RecreateDb, postId: string, mode: Recr
   return { ok: true, id };
 }
 
-/** Writes the row's outcome. Never throws: it runs after the response, where nobody could catch it. */
-export async function runRecreation(db: RecreateDb, caller: ToolCaller, id: string, now: Date): Promise<void> {
-  const fail = async (error: string) => {
-    try {
-      await db.finish(id, { status: "failed", error });
-    } catch {
-      /* the row stays pending and expires on the next start */
-    }
-  };
-  try {
+/** Writes the row's outcome. Never throws. */
+export function runRecreation(db: RecreateDb, caller: ToolCaller, id: string, now: Date): Promise<void> {
+  return runCard(db, id, async () => {
     const row = await db.get(id);
-    if (!row || row.status !== "pending") return;
+    if (row?.status !== "pending") return null;
     const ctx = await db.sourceContext(row.source_post_id, now);
-    if (!ctx) return fail("The source post is gone.");
-
-    const [focus, topics] = await Promise.all([db.focus(chicagoIsoDate(now)).catch(() => EMPTY_FOCUS), db.topics().catch(() => undefined)]);
+    if (!ctx) throw new Error("The source post is gone.");
+    const { source, insights, winnerHooks, recentHooks } = ctx;
+    const { review, topics } = await reviewContext(db, now);
     const raw = await caller.call({
-      system: recreateSystemPrompt(reviewBlock(focus, topics ?? [])),
-      text: renderRecreateTurn({ mode: row.mode, source: ctx.source, insights: ctx.insights, winnerHooks: ctx.winnerHooks, recentHooks: ctx.recentHooks }),
+      system: recreateSystemPrompt(review),
+      text: renderRecreateTurn({ mode: row.mode, source, insights, winnerHooks, recentHooks }),
       tool: { name: RECREATE_TOOL_NAME, description: "Record the 3 options for the new Reel.", schema: recreateToolSchema() },
       maxTokens: 4000,
     });
-    const parsed = recreateOutputSchema(row.mode, ctx.source.message).safeParse(raw);
-    if (!parsed.success) return fail(parsed.error.issues.map((i) => i.message).join(" "));
+    const { options } = parsedOrThrow(recreateOutputSchema(row.mode, source.message).safeParse(raw));
     // The brand gate: an option that misses the standard is dropped, never shown.
-    const kept = await gateOptions(caller, parsed.data.options, (o) => ({ hook: o.hook, angle: o.angle, topic: o.topic }), "reel", topics);
-    if (kept.length === 0) return fail(NO_BRAND_OPTION);
-    await db.finish(id, { status: "ready", options: kept });
-  } catch (e) {
-    await fail(messageOf(e));
-  }
+    const kept = await gateOptions(caller, options, ({ hook, angle, topic }) => ({ hook, angle, topic }), "reel", topics);
+    if (kept.length === 0) throw new Error(NO_BRAND_OPTION);
+    return kept;
+  });
 }
 
-export async function pickOption(db: RecreateDb, id: string, index: number, now: Date): Promise<{ ideaId: string } | { error: string }> {
-  if (!Number.isInteger(index) || index < 0 || index > 2) return { error: "Pick one of the 3 options." };
-  const row = await db.claim(id, index);
-  if (!row) return { error: GONE };
-  try {
-    const option = row.options[index];
+export function pickOption(db: RecreateDb, id: string, index: number, now: Date): Promise<{ ideaId: string } | { error: string }> {
+  return pickCard(db, id, index, "options", async (row) => {
     const post = await db.sourceBasics(row.source_post_id);
-    if (!option || !post) throw new Error("missing option or post");
-    // A card made before the brand gate carries no check; its text never reaches an idea.
-    if (!option.gate) {
-      await db.unclaim(id);
-      return { error: "These options are from before the brand check. Press Regenerate." };
-    }
+    if (!post) throw new Error("missing post");
+    const option = checkedOption(row.options[index], "These options are from before the brand check. Press Regenerate.");
     const ideaId = await db.insertIdea({ ...recreatedIdea(option, post, chicagoIsoDate(now)), ...gateColumns(option.gate, now) });
     await db.linkIdea(id, ideaId);
     return { ideaId };
-  } catch {
-    await db.unclaim(id).catch(() => undefined);
-    return { error: "Couldn't save the idea. Try again." };
-  }
+  });
 }
 
 /** Replaces a ready or failed card: discard it, then start a new run for the same post and mode. */
 export async function regenerate(db: RecreateDb, id: string, now: Date): Promise<StartResult> {
   const row = await db.get(id);
-  if (!row) return { ok: false, error: GONE };
+  if (!row) return { ok: false, error: goneError("options") };
   // Check before discarding: a refused start must not cost Miguel the card he has. A dead pending run is
   // expired here first, so it can be discarded below.
   const refused = (await checkPost(db, row.source_post_id, now)) ?? (await checkCap(db, now));
   if (refused) return { ok: false, error: refused };
-  if (!(await db.discard(id))) return { ok: false, error: "That card can't be replaced right now." };
+  if (!(await db.discard(id))) return { ok: false, error: NOT_REPLACEABLE };
   return startRecreation(db, row.source_post_id, row.mode, now);
 }
