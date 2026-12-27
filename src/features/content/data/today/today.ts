@@ -1,4 +1,4 @@
-import type { Multiplier } from "@/features/content/engine/baseline";
+import { NO_MULTIPLIER, type Multiplier } from "@/features/content/engine/baseline";
 import { chicagoIsoDate } from "@/features/content/engine/best-times";
 import {
   NEW_FORMAT,
@@ -198,7 +198,7 @@ export async function judgeDue(db: TodayDb, now: Date): Promise<{ judged: number
     const m = math.get(exp.post_id as string);
     const result = judgeExperiment({
       postedAt: posted_at,
-      multiplier: m?.multiplier ?? { n_views: null, mode: "none", day: null, thin: false },
+      multiplier: m?.multiplier ?? NO_MULTIPLIER,
       normalized: m?.normalized ?? null,
       now,
     });
@@ -243,27 +243,46 @@ export async function makeNow(db: TodayDb, now: Date): Promise<Started> {
   return started;
 }
 
-const idsOf = (slots: BriefSlotInput[]) => slots.map((s) => s.slot);
+const NO_TEST_LEFT = "No test is left to run today.";
 
-type BriefContext = { winnerHooks: string[]; recentHooks: string[]; rules: string[]; /** The weekly review block for the system prompt, "" when the lists are empty. */ review?: string };
+/** What every kind of run reads before it picks a test. */
+type Basis = { focus: ActiveFocus; /** The weekly review block for the system prompt, "" when the lists are empty. */ review: string; ev: Evidence; winnerHooks: string[]; recentHooks: string[] };
 
-/** The review's lists for a day and the prompt block that carries them. A failed read means no lists, never a failed run. */
-async function reviewFocus(db: TodayDb, day: string): Promise<{ focus: ActiveFocus; block: string }> {
+async function loadBasis(db: TodayDb, day: string, now: Date): Promise<Basis> {
+  // A failed read of the review's lists means no lists, never a failed run.
   const [focus, topics] = await Promise.all([db.focus(day).catch(() => EMPTY_FOCUS), db.topics().catch(() => [])]);
-  return { focus, block: reviewBlock(focus, topics) };
+  const { ev, ...hooks } = await db.evidence(now);
+  // The control recipe and every candidate test never see a skipped hook; the page's tally keeps the full evidence.
+  return { focus, review: reviewBlock(focus, topics), ev: evidenceWithoutSkipped(ev, focus), ...hooks };
 }
 
-async function askClaude(caller: ToolCaller, slots: BriefSlotInput[], ctx: BriefContext, fixed: Record<number, string>): Promise<BriefOut[]> {
-  const { rules, review, ...hooks } = ctx;
-  const raw = await caller.call({
-    system: briefSystemPrompt(rules, review),
-    text: renderBriefTurn({ slots, ...hooks }),
-    tool: { name: BRIEF_TOOL_NAME, description: "Record one brief for each slot.", schema: briefToolSchema() },
-    maxTokens: 6000,
-  });
-  const parsed = briefOutputSchema(idsOf(slots), fixed).safeParse(raw);
-  if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(" "));
-  return parsed.data.briefs;
+type Writer = (slots: BriefSlotInput[]) => Promise<BriefOut[]>;
+
+/** Asks Claude for one brief per slot. A test of the message fixes that slot's message. */
+function briefWriter(caller: ToolCaller, { review, winnerHooks, recentHooks }: Basis, rules: string[]): Writer {
+  return async (slots) => {
+    const raw = await caller.call({
+      system: briefSystemPrompt(rules, review),
+      text: renderBriefTurn({ slots, winnerHooks, recentHooks }),
+      tool: { name: BRIEF_TOOL_NAME, description: "Record one brief for each slot.", schema: briefToolSchema() },
+      maxTokens: 6000,
+    });
+    const fixed = Object.fromEntries(slots.filter((s) => s.test.variable === "message").map((s) => [s.slot, s.test.value]));
+    const parsed = briefOutputSchema(slots.map((s) => s.slot), fixed).safeParse(raw);
+    if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join(" "));
+    return parsed.data.briefs;
+  };
+}
+
+/** Clean-up after a failure: one that fails too is left for the next day's expiry. */
+const quietly = (work: Promise<unknown>) => work.catch(() => undefined);
+
+type Undo = { id: string; snapshot: IdeaSnapshot }[];
+
+/** Puts rewritten ideas back, newest first, and records why the run failed. Never throws. */
+async function failRun(db: TodayDb, runId: string, error: string, undo: Undo = []): Promise<void> {
+  for (const { id, snapshot } of undo.reverse()) await quietly(db.restoreIdea(id, snapshot));
+  await quietly(db.updateRun(runId, { status: "failed", error }));
 }
 
 /** A brief's idea rewrite, plus the brand gate's record and the pillar it confirmed. */
@@ -284,9 +303,6 @@ export async function gateBrief(caller: ToolCaller, b: BriefOut, now: Date, topi
   return { brief: { ...b, title: String(o.fields.title), hook, say }, gate: gateRecord(o.result, o.rewritten, now) };
 }
 
-const fixedMessages = (slots: { slot: number; test: Test }[]) =>
-  Object.fromEntries(slots.filter((s) => s.test.variable === "message").map((s) => [s.slot, s.test.value]));
-
 const competitorInput = (c: CompetitorCandidate): CompetitorInput => ({
   username: c.username,
   caption: c.post.caption,
@@ -297,180 +313,189 @@ const competitorInput = (c: CompetitorCandidate): CompetitorInput => ({
 
 const copies = (b: BriefOut, c: CompetitorCandidate) => sharesCopiedRun([b.hook, ...b.say].join(" "), [c.post.caption, c.post.hook_text]);
 
-const blankExperiment = { moment: "", status: "open" as const, post_id: null, judge_at: null, verdict: null, judge_metrics: {}, judged_at: null };
+const blankExperiment = { moment: "", status: "open", post_id: null, judge_at: null, verdict: null, judge_metrics: {}, judged_at: null, competitor_post_id: null } as const;
 
-type Planned = { slot: number; test: Test; ideaId: string | null; competitor: CompetitorCandidate | null };
+/** What a brief is about: an Inbox idea, that idea in a competitor's form, or a competitor's topic (no idea yet). */
+type Subject = { from: "idea"; idea: IdeaLite } | { from: "form"; idea: IdeaLite; candidate: CompetitorCandidate } | { from: "topic"; candidate: CompetitorCandidate };
+type Planned = { slot: number; test: Test; subject: Subject };
+type Written = Planned & { brief: BriefOut };
+type Gated = Written & { gate: GateRecord };
+
+const ideaOf = (s: Subject) => (s.from === "topic" ? null : s.idea);
+const candidateOf = (s: Subject) => (s.from === "idea" ? null : s.candidate);
+
+function inputFor({ slot, test, subject }: Planned, control: Control): BriefSlotInput {
+  const idea = ideaOf(subject);
+  const candidate = candidateOf(subject);
+  return {
+    slot,
+    test,
+    held: control,
+    idea: idea && { title: idea.title, hook: idea.hook, pillar: idea.pillar },
+    moment: "",
+    ...(candidate && { competitor: competitorInput(candidate) }),
+  };
+}
+
+type Day = { ev: Evidence; control: Control; liveTests: LiveTest[]; ideas: IdeaLite[]; /** Variables today's live briefs already test. */ held: string[] };
+
+/** Tests on Inbox ideas for the open slots, on variables nothing else today holds. */
+function planIdeas(day: Day, slots: number[], ideas: IdeaLite[], held: string[]): Planned[] {
+  const picked = pickDay(day.ev, day.liveTests, ideas.slice(0, slots.length).map((i) => i.id), held).slots;
+  return picked.flatMap(({ test, ideaId }, k) => {
+    const idea = ideas.find((i) => i.id === ideaId);
+    return idea ? [{ slot: slots[k], test, subject: { from: "idea" as const, idea } }] : [];
+  });
+}
+
+/** Slot 2 on a competitor's post, or null when it needs an Inbox idea and there is none. */
+function planCompetitor({ ev, control, liveTests, ideas, held }: Day, candidate: CompetitorCandidate): Planned | null {
+  const test = competitorTest(candidate.post, ev, control, liveTests, held);
+  if (test.variable === "source") return { slot: 2, test, subject: { from: "topic", candidate } };
+  return ideas[0] ? { slot: 2, test, subject: { from: "form", idea: ideas[0], candidate } } : null;
+}
+
+/** The competitor brief is picked first; the other slots then avoid its variable and its idea. */
+function planDay(day: Day, missing: number[], candidate: CompetitorCandidate | null): Planned[] {
+  const competitor = candidate && planCompetitor(day, candidate);
+  if (!competitor) return planIdeas(day, missing, day.ideas, day.held);
+  const taken = ideaOf(competitor.subject);
+  const rest = planIdeas(day, missing.filter((s) => s !== 2), day.ideas.filter((i) => i !== taken), [...day.held, competitor.test.variable]);
+  return [...rest, competitor];
+}
+
+async function writeAll(write: Writer, planned: Planned[], control: Control): Promise<Written[]> {
+  if (planned.length === 0) return [];
+  const briefs = await write(planned.map((p) => inputFor(p, control)));
+  return planned.flatMap((p) => briefs.filter((b) => b.slot === p.slot).map((brief) => ({ ...p, brief })));
+}
+
+/** A brief that copies the competitor's words is written once more; if it still copies, slot 2 becomes a normal brief. */
+async function withoutCopies(db: TodayDb, write: Writer, day: Day, written: Written[], now: Date): Promise<Written[]> {
+  const isCopy = (w: Written) => {
+    const candidate = candidateOf(w.subject);
+    return candidate !== null && copies(w.brief, candidate);
+  };
+  const copied = written.find(isCopy);
+  if (!copied) return written;
+  const others = written.filter((w) => w !== copied);
+  const again = await writeAll(write, [copied], day.control);
+  if (!again.some(isCopy)) return [...others, ...again];
+
+  const candidate = candidateOf(copied.subject);
+  if (candidate) await db.markCompetitorBriefed(candidate.post.id, now.toISOString());
+  const spare = day.ideas.filter((i) => !others.some((o) => ideaOf(o.subject) === i));
+  const plain = planIdeas(day, [2], spare, [...day.held, ...others.map((o) => o.test.variable)]);
+  return [...others, ...(await writeAll(write, plain, day.control))];
+}
+
+/**
+ * A brief that does not pass the brand gate leaves its slot empty and its idea untouched. In parallel, so the gate
+ * costs about one brief's two calls, not one per slot. Without the topic list the gate still checks; the ideas just
+ * keep the topic they had.
+ */
+async function gateAll(db: TodayDb, caller: ToolCaller, written: Written[], now: Date): Promise<Gated[]> {
+  const topics = await db.topics().catch(() => undefined);
+  const checked = await Promise.all(written.map(async (w) => ({ w, passed: await gateBrief(caller, w.brief, now, topics) })));
+  return checked.flatMap(({ w, passed }) => (passed ? [{ ...w, ...passed }] : []));
+}
+
+/** Rewrites the brief's idea and returns what it was. */
+async function rewriteIdea(db: TodayDb, idea: IdeaLite, { brief, gate, test }: { brief: BriefOut; gate: GateRecord; test: Test }, control: Control, gone: string): Promise<Undo[number]> {
+  await db.discardSharpen(idea.id);
+  const patch = briefIdeaPatch(brief, test, control, idea.hook_alt ?? idea.hook);
+  const snapshot = await db.patchIdea(idea.id, { ...patch, gate, pillar: brief.message, topic: gate.result.topic ?? undefined });
+  if (snapshot === null) throw new Error(gone);
+  return { id: idea.id, snapshot };
+}
+
+/** The recipe a competitor brief carries: the card's "Inspired by" line reads the multiple and thin flag as they were when it was made. */
+const competitorRecipe = (c: CompetitorCandidate, test: Test): Record<string, string> => ({
+  ...(test.value === NEW_FORMAT && c.post.format_note && { format_note: c.post.format_note }),
+  competitor_multiple: c.multiple.toFixed(1),
+  competitor_thin: c.thin ? "yes" : "",
+});
+
+async function storeBrief(db: TodayDb, { slot, test, subject, brief, gate }: Gated, { ev, control }: Day, now: Date): Promise<string> {
+  const day = chicagoIsoDate(now);
+  const store = (ideaId: string, title: string, rest: Pick<NewExperiment, "kind" | "reason" | "competitor_post_id">, extra: Record<string, string> = {}) =>
+    db.insertExperiment({
+      ...blankExperiment,
+      idea_id: ideaId,
+      day,
+      slot,
+      variable: test.variable,
+      value: test.value,
+      recipe: { ...recipeFor(test, control, brief.message, title), ...extra },
+      ...rest,
+    });
+
+  if (subject.from === "idea") return store(subject.idea.id, subject.idea.title, { kind: "proposed", reason: renderReason(test, ev), competitor_post_id: null });
+
+  const { candidate } = subject;
+  const newIdea = async () => {
+    const sourceId = await db.insertCompetitorSource(candidate, test.value as SourceValue);
+    return { id: await db.insertMomentIdea(momentIdea(brief, test, control, sourceId, day), gate), title: brief.title };
+  };
+  const idea = subject.from === "form" ? subject.idea : await newIdea();
+  const reason = competitorReason({ username: candidate.username, multiple: candidate.multiple, thin: candidate.thin, pushesBelief: candidate.post.pushes_belief }, test);
+  const id = await store(idea.id, idea.title, { kind: "competitor", reason, competitor_post_id: candidate.post.id }, competitorRecipe(candidate, test));
+  await db.markCompetitorBriefed(candidate.post.id, now.toISOString());
+  return id;
+}
+
+/** Makes the day's missing briefs and returns how many. Throws when it cannot; `undo` collects the ideas it rewrote. */
+async function makeDaily(db: TodayDb, caller: ToolCaller, runId: string, now: Date, undo: Undo): Promise<number> {
+  const today = chicagoIsoDate(now);
+  const live = await db.liveSlots(today);
+  const missing = [1, 2].filter((slot) => !live.some((e) => e.slot === slot));
+  if (missing.length === 0) {
+    await db.updateRun(runId, { status: "ready" });
+    return 0;
+  }
+  const candidate = missing.includes(2) ? await db.competitorCandidate(today, now) : null;
+  const basis = await loadBasis(db, today, now);
+  const ideas = await db.unclaimedInboxIdeas(missing.length + 1, basis.focus);
+  const day: Day = { ev: basis.ev, control: controlRecipe(basis.ev), liveTests: await db.liveTests(), ideas, held: live.map((e) => e.variable) };
+
+  const planned = planDay(day, missing, candidate);
+  if (planned.length === 0 && ideas.length === 0) {
+    await db.updateRun(runId, { status: "ready", error: EMPTY_INBOX });
+    return 0;
+  }
+  if (planned.length === 0) throw new Error(NO_TEST_LEFT);
+
+  const write = briefWriter(caller, basis, await db.activeRules());
+  const written = await withoutCopies(db, write, day, await writeAll(write, planned, day.control), now);
+  if (written.length === 0) throw new Error(NO_TEST_LEFT);
+  const briefs = await gateAll(db, caller, written, now);
+  if (briefs.length === 0) throw new Error(NO_BRAND_BRIEF);
+
+  for (const b of briefs) {
+    const idea = ideaOf(b.subject);
+    if (idea) undo.push(await rewriteIdea(db, idea, b, day.control, "An idea changed while the briefs were made. Try again."));
+  }
+  let last: string | null = null;
+  for (const b of briefs) last = await storeBrief(db, b, day, now);
+
+  // A slot left empty for want of an Inbox idea keeps the run retryable by Make now.
+  const short = ideas.length === 0 && briefs.length < missing.length;
+  await db.updateRun(runId, { status: "ready", experiment_id: last, ...(short && { error: EMPTY_INBOX }) });
+  return briefs.length;
+}
 
 /**
  * The cron's body: two briefs. Slot 2 goes to a fresh popular competitor post when there
  * is one (slice 6); the rest come from the Inbox. Writes the run row; never throws.
  */
 export async function runDaily(db: TodayDb, caller: ToolCaller, runId: string, now: Date): Promise<{ made: number; error: string | null }> {
-  const day = chicagoIsoDate(now);
-  const patched: { id: string; snapshot: IdeaSnapshot }[] = [];
-  const fail = async (error: string) => {
-    for (const p of patched.reverse()) {
-      try {
-        await db.restoreIdea(p.id, p.snapshot);
-      } catch {
-        /* the idea keeps the brief's hook; the next day's expiry returns it */
-      }
-    }
-    try {
-      await db.updateRun(runId, { status: "failed", error });
-    } catch {
-      /* the run stays pending and goes stale */
-    }
-    return { made: 0, error };
-  };
+  const undo: Undo = [];
   try {
-    const live = await db.liveSlots(day);
-    const missing = [1, 2].filter((s) => !live.some((e) => e.slot === s));
-    if (missing.length === 0) {
-      await db.updateRun(runId, { status: "ready" });
-      return { made: 0, error: null };
-    }
-    const candidate = missing.includes(2) ? await db.competitorCandidate(day, now) : null;
-    const { focus, block } = await reviewFocus(db, day);
-    const ideas = await db.unclaimedInboxIdeas(missing.length + 1, focus);
-    const { ev: rawEv, winnerHooks, recentHooks } = await db.evidence(now);
-    // The control recipe and every candidate test never see a skipped hook; the page's tally keeps the full evidence.
-    const ev = evidenceWithoutSkipped(rawEv, focus);
-    const liveTests = await db.liveTests();
-    const control = controlRecipe(ev);
-    const heldVariables: string[] = live.map((e) => e.variable);
-    const planned: Planned[] = [];
-    const freeIdeas = ideas.map((i) => i.id);
-
-    // The competitor brief is picked first; the other slots then avoid its variable.
-    let comp: Planned | null = null;
-    if (candidate) {
-      const test = competitorTest(candidate.post, ev, control, liveTests, heldVariables);
-      const ideaId = test.variable === "source" ? null : (freeIdeas.shift() ?? undefined);
-      if (ideaId !== undefined) {
-        comp = { slot: 2, test, ideaId, competitor: candidate };
-        heldVariables.push(test.variable);
-      }
-    }
-    const rest = missing.filter((s) => !(comp && s === 2));
-    if (rest.length > 0 && freeIdeas.length > 0) {
-      const { slots } = pickDay(ev, liveTests, freeIdeas.slice(0, rest.length), heldVariables);
-      slots.forEach((p, k) => planned.push({ slot: rest[k], test: p.test, ideaId: p.ideaId, competitor: null }));
-    }
-    if (comp) planned.push(comp);
-    planned.sort((a, b) => a.slot - b.slot);
-    if (planned.length === 0) {
-      if (ideas.length === 0) {
-        await db.updateRun(runId, { status: "ready", error: EMPTY_INBOX });
-        return { made: 0, error: null };
-      }
-      return await fail("No test is left to run today.");
-    }
-
-    const ideaOf = (id: string | null) => (id === null ? undefined : ideas.find((x) => x.id === id));
-    const inputFor = (p: Planned): BriefSlotInput => {
-      const i = ideaOf(p.ideaId);
-      return {
-        slot: p.slot,
-        test: p.test,
-        held: control,
-        idea: i ? { title: i.title, hook: i.hook, pillar: i.pillar } : null,
-        moment: "",
-        ...(p.competitor ? { competitor: competitorInput(p.competitor) } : {}),
-      };
-    };
-    const hooks: BriefContext = { winnerHooks, recentHooks, rules: await db.activeRules(), review: block };
-    const briefs = await askClaude(caller, planned.map(inputFor), hooks, fixedMessages(planned));
-    const briefFor = (slot: number) => briefs.find((x) => x.slot === slot)!;
-
-    // The copy check: one retry, then slot 2 becomes a normal proposed brief.
-    if (comp && copies(briefFor(2), comp.competitor!)) {
-      const [again] = await askClaude(caller, [inputFor(comp)], hooks, fixedMessages([comp]));
-      if (!copies(again, comp.competitor!)) {
-        briefs.splice(briefs.indexOf(briefFor(2)), 1, again);
-      } else {
-        await db.markCompetitorBriefed(comp.competitor!.post.id, now.toISOString());
-        planned.splice(planned.indexOf(comp), 1);
-        briefs.splice(briefs.indexOf(briefFor(2)), 1);
-        if (comp.ideaId) freeIdeas.unshift(comp.ideaId);
-        const used = new Set(planned.map((p) => p.ideaId));
-        const spare = freeIdeas.filter((id) => !used.has(id));
-        const held = [...live.map((e) => e.variable), ...planned.map((p) => p.test.variable)];
-        const { slots } = pickDay(ev, liveTests, spare.slice(0, 1), held);
-        comp = null;
-        if (slots[0]) {
-          const p: Planned = { slot: 2, test: slots[0].test, ideaId: slots[0].ideaId, competitor: null };
-          const [b] = await askClaude(caller, [inputFor(p)], hooks, fixedMessages([p]));
-          planned.push(p);
-          briefs.push({ ...b, slot: 2 });
-        }
-      }
-    }
-    if (planned.length === 0) return await fail("No test is left to run today.");
-
-    // The brand gate: a brief that does not pass leaves its slot empty and its idea untouched.
-    // In parallel, so the gate costs about one brief's two calls, not one per slot.
-    const gates = new Map<number, GateRecord>();
-    // Without the topic list the gate still checks; the ideas just keep the topic they had.
-    const topics = await db.topics().catch(() => undefined);
-    const checked = await Promise.all(planned.map((p) => gateBrief(caller, briefFor(p.slot), now, topics)));
-    for (const [k, p] of [...planned].entries()) {
-      const b = briefFor(p.slot);
-      const g = checked[k];
-      if (g) {
-        briefs.splice(briefs.indexOf(b), 1, g.brief);
-        gates.set(p.slot, g.gate);
-      } else {
-        planned.splice(planned.indexOf(p), 1);
-        briefs.splice(briefs.indexOf(b), 1);
-      }
-    }
-    if (planned.length === 0) return await fail(NO_BRAND_BRIEF);
-
-    for (const p of planned) {
-      if (p.ideaId === null) continue;
-      const i = ideaOf(p.ideaId)!;
-      await db.discardSharpen(p.ideaId);
-      const brief = briefFor(p.slot);
-      const before = await db.patchIdea(p.ideaId, { ...briefIdeaPatch(brief, p.test, control, i.hook_alt ?? i.hook), gate: gates.get(p.slot), pillar: brief.message, topic: gates.get(p.slot)?.result.topic ?? undefined });
-      if (before === null) return await fail("An idea changed while the briefs were made. Try again.");
-      patched.push({ id: p.ideaId, snapshot: before });
-    }
-    let last: string | null = null;
-    for (const p of planned) {
-      const b = briefFor(p.slot);
-      const c = p.competitor;
-      let ideaId = p.ideaId;
-      let topic = ideaOf(p.ideaId)?.title ?? b.title;
-      if (ideaId === null && c) {
-        const sourceId = await db.insertCompetitorSource(c, p.test.value as SourceValue);
-        ideaId = await db.insertMomentIdea(momentIdea(b, p.test, control, sourceId, day), gates.get(p.slot));
-        topic = b.title;
-      }
-      const recipe = recipeFor(p.test, control, b.message, topic);
-      if (p.test.value === NEW_FORMAT && c?.post.format_note) recipe.format_note = c.post.format_note;
-      // The card's "Inspired by" line reads the multiple and thin flag as they were when the brief was made.
-      if (c) Object.assign(recipe, { competitor_multiple: c.multiple.toFixed(1), competitor_thin: c.thin ? "yes" : "" });
-      last = await db.insertExperiment({
-        ...blankExperiment,
-        idea_id: ideaId as string,
-        day,
-        slot: p.slot,
-        kind: c ? "competitor" : "proposed",
-        variable: p.test.variable,
-        value: p.test.value,
-        recipe,
-        reason: c ? competitorReason({ username: c.username, multiple: c.multiple, thin: c.thin, pushesBelief: c.post.pushes_belief }, p.test) : renderReason(p.test, ev),
-        competitor_post_id: c ? c.post.id : null,
-      });
-      if (c) await db.markCompetitorBriefed(c.post.id, now.toISOString());
-    }
-    // A slot left empty for want of an Inbox idea keeps the run retryable by Make now.
-    const short = ideas.length === 0 && missing.some((s) => !planned.some((p) => p.slot === s));
-    await db.updateRun(runId, { status: "ready", experiment_id: last, ...(short ? { error: EMPTY_INBOX } : {}) });
-    return { made: planned.length, error: null };
+    return { made: await makeDaily(db, caller, runId, now, undo), error: null };
   } catch (e) {
-    return await fail(messageOf(e));
+    const error = messageOf(e);
+    await failRun(db, runId, error, undo);
+    return { made: 0, error };
   }
 }
 
@@ -497,53 +522,34 @@ export async function startMoment(db: TodayDb, moment: string, now: Date): Promi
 }
 
 export async function runMoment(db: TodayDb, caller: ToolCaller, runId: string, moment: string, now: Date): Promise<void> {
-  const day = chicagoIsoDate(now);
-  const fail = async (error: string) => {
-    try {
-      await db.updateRun(runId, { status: "failed", error });
-    } catch {
-      /* stays pending, goes stale */
-    }
-  };
   try {
-    const { focus, block } = await reviewFocus(db, day);
-    const { ev: rawEv, winnerHooks, recentHooks } = await db.evidence(now);
-    const ev = evidenceWithoutSkipped(rawEv, focus);
-    const pick = pickMoment(ev, await db.liveTests(), (await db.liveSlots(day)).map((e) => e.variable));
-    if (!pick) return await fail("No test is left to run today.");
+    const day = chicagoIsoDate(now);
     const text = moment.trim();
-    const [raw] = await askClaude(
-      caller,
-      [{ slot: 3, test: pick.test, held: pick.control, idea: null, moment: text }],
-      { winnerHooks, recentHooks, rules: await db.activeRules(), review: block },
-      fixedMessages([{ slot: 3, test: pick.test }])
-    );
-    const g = await gateBrief(caller, raw, now, await db.topics().catch(() => undefined));
-    if (!g) return await fail("The brief did not meet the brand standard. Try a different moment.");
-    const b = g.brief;
+    const basis = await loadBasis(db, day, now);
+    const pick = pickMoment(basis.ev, await db.liveTests(), (await db.liveSlots(day)).map((e) => e.variable));
+    if (!pick) throw new Error(NO_TEST_LEFT);
+    const { test, control } = pick;
+    const [draft] = await briefWriter(caller, basis, await db.activeRules())([{ slot: 3, test, held: control, idea: null, moment: text }]);
+    const passed = await gateBrief(caller, draft, now, await db.topics().catch(() => undefined));
+    if (!passed) throw new Error("The brief did not meet the brand standard. Try a different moment.");
+    const { brief, gate } = passed;
     const sourceId = await db.insertMomentSource(text, day);
-    const ideaId = await db.insertMomentIdea(momentIdea(b, pick.test, pick.control, sourceId, day), g.gate);
+    const ideaId = await db.insertMomentIdea(momentIdea(brief, test, control, sourceId, day), gate);
     const id = await db.insertExperiment({
+      ...blankExperiment,
       idea_id: ideaId,
       day,
       slot: 3,
       kind: "moment",
-      competitor_post_id: null,
       moment: text,
-      variable: pick.test.variable,
-      value: pick.test.value,
-      recipe: recipeFor(pick.test, pick.control, b.message, b.title),
-      reason: renderReason(pick.test, ev),
-      status: "open",
-      post_id: null,
-      judge_at: null,
-      verdict: null,
-      judge_metrics: {},
-      judged_at: null,
+      variable: test.variable,
+      value: test.value,
+      recipe: recipeFor(test, control, brief.message, brief.title),
+      reason: renderReason(test, basis.ev),
     });
     await db.updateRun(runId, { status: "ready", experiment_id: id });
   } catch (e) {
-    await fail(messageOf(e));
+    await failRun(db, runId, messageOf(e));
   }
 }
 
@@ -557,64 +563,51 @@ export async function swapTest(db: TodayDb, experimentId: string, now: Date): Pr
   return id === null ? { ok: false, error: "Something went wrong." } : { ok: true, runId: id };
 }
 
+const isCompetitorTopic = (e: ExperimentRow) => e.kind === "competitor" && e.variable === "source";
+
+/** The idea a swapped brief is about. A competitor topic brief swaps to a fresh Inbox idea: keeping their topic under a new test would change two things. */
+async function swapIdea(db: TodayDb, old: ExperimentRow, focus: ActiveFocus): Promise<IdeaLite> {
+  const isTopic = isCompetitorTopic(old);
+  const idea = isTopic ? (await db.unclaimedInboxIdeas(1, focus))[0] : await db.idea(old.idea_id);
+  if (!idea) throw new Error(isTopic ? `${EMPTY_INBOX}. Add an idea, then swap.` : "The idea is gone.");
+  return idea;
+}
+
+async function makeSwap(db: TodayDb, caller: ToolCaller, experimentId: string, now: Date, undo: Undo): Promise<void> {
+  const old = await db.getExperiment(experimentId);
+  if (old?.status !== "open") throw new Error("That brief changed. Reload and try again.");
+  const leftBehind = isCompetitorTopic(old) ? old.idea_id : null;
+  const day = chicagoIsoDate(now);
+  const basis = await loadBasis(db, day, now);
+  const idea = await swapIdea(db, old, basis.focus);
+  const held = new Set<string>((await db.liveSlots(day)).map((e) => e.variable));
+  const control = controlRecipe(basis.ev);
+  const test = candidateTests(basis.ev, control, await db.liveTests()).find((t) => !held.has(t.variable));
+  if (!test) throw new Error("No other test is left to run today.");
+  const write = briefWriter(caller, basis, await db.activeRules());
+  const [draft] = await write([{ slot: old.slot, test, held: control, idea: { title: idea.title, hook: idea.hook, pillar: idea.pillar }, moment: old.moment }]);
+  const passed = await gateBrief(caller, draft, now, await db.topics().catch(() => undefined));
+  if (!passed) throw new Error("The new brief did not meet the brand standard. Try again.");
+  undo.push(await rewriteIdea(db, idea, { ...passed, test }, control, "The idea changed while the brief was made. Try again."));
+  // Rewritten in place: one write, so a failure leaves the old brief exactly as it was.
+  await db.updateExperiment(old.id, {
+    variable: test.variable,
+    value: test.value,
+    recipe: recipeFor(test, control, passed.brief.message, idea.title),
+    reason: renderReason(test, basis.ev),
+    ...(old.kind === "competitor" && { kind: "proposed", competitor_post_id: null, idea_id: idea.id }),
+  });
+  if (leftBehind) await db.returnToInbox(leftBehind);
+}
+
 /** A new test on the same idea, on a variable no live slot holds. The brief is rewritten in place. */
 export async function runSwap(db: TodayDb, caller: ToolCaller, runId: string, experimentId: string, now: Date): Promise<void> {
-  const day = chicagoIsoDate(now);
-  let snapshot: { id: string; snapshot: IdeaSnapshot } | null = null;
-  const fail = async (error: string) => {
-    if (snapshot) {
-      try {
-        await db.restoreIdea(snapshot.id, snapshot.snapshot);
-      } catch {
-        /* the idea keeps the new hook */
-      }
-    }
-    try {
-      await db.updateRun(runId, { status: "failed", error });
-    } catch {
-      /* stays pending, goes stale */
-    }
-  };
+  const undo: Undo = [];
   try {
-    const old = await db.getExperiment(experimentId);
-    if (!old || old.status !== "open") return await fail("That brief changed. Reload and try again.");
-    // A competitor topic brief swaps to a fresh Inbox idea: keeping their topic under a new test would change two things.
-    const fromCompetitorTopic = old.kind === "competitor" && old.variable === "source";
-    const oldIdeaId = old.idea_id;
-    const { focus, block } = await reviewFocus(db, day);
-    const idea = fromCompetitorTopic ? ((await db.unclaimedInboxIdeas(1, focus))[0] ?? null) : await db.idea(old.idea_id);
-    if (!idea) return await fail(fromCompetitorTopic ? `${EMPTY_INBOX}. Add an idea, then swap.` : "The idea is gone.");
-    const { ev: rawEv, winnerHooks, recentHooks } = await db.evidence(now);
-    const ev = evidenceWithoutSkipped(rawEv, focus);
-    const heldVariables = new Set((await db.liveSlots(day)).map((e) => e.variable));
-    const control: Control = controlRecipe(ev);
-    const test = candidateTests(ev, control, await db.liveTests()).find((t) => !heldVariables.has(t.variable));
-    if (!test) return await fail("No other test is left to run today.");
-    const [raw] = await askClaude(
-      caller,
-      [{ slot: old.slot, test, held: control, idea: { title: idea.title, hook: idea.hook, pillar: idea.pillar }, moment: old.moment }],
-      { winnerHooks, recentHooks, rules: await db.activeRules(), review: block },
-      fixedMessages([{ slot: old.slot, test }])
-    );
-    const g = await gateBrief(caller, raw, now, await db.topics().catch(() => undefined));
-    if (!g) return await fail("The new brief did not meet the brand standard. Try again.");
-    const b = g.brief;
-    await db.discardSharpen(idea.id);
-    const before = await db.patchIdea(idea.id, { ...briefIdeaPatch(b, test, control, idea.hook_alt ?? idea.hook), gate: g.gate, pillar: b.message, topic: g.gate.result.topic ?? undefined });
-    if (before === null) return await fail("The idea changed while the brief was made. Try again.");
-    snapshot = { id: idea.id, snapshot: before };
-    // Rewritten in place: one write, so a failure leaves the old brief exactly as it was.
-    await db.updateExperiment(old.id, {
-      variable: test.variable,
-      value: test.value,
-      recipe: recipeFor(test, control, b.message, idea.title),
-      reason: renderReason(test, ev),
-      ...(old.kind === "competitor" ? { kind: "proposed" as const, competitor_post_id: null, idea_id: idea.id } : {}),
-    });
-    if (fromCompetitorTopic) await db.returnToInbox(oldIdeaId);
-    await db.updateRun(runId, { status: "ready", experiment_id: old.id });
+    await makeSwap(db, caller, experimentId, now, undo);
+    await db.updateRun(runId, { status: "ready", experiment_id: experimentId });
   } catch (e) {
-    await fail(messageOf(e));
+    await failRun(db, runId, messageOf(e), undo);
   }
 }
 
