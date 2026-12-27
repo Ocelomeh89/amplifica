@@ -40,7 +40,7 @@ const int = (v: string | undefined): number | null => (v == null ? null : Number
 
 export function mapVideo(v: YtVideo, threads: Thread[]): PulledPost {
   return {
-    platform: "youtube",
+    platform: "youtube", account: "",
     external_id: v.id,
     url: `https://www.youtube.com/watch?v=${v.id}`,
     format: ytFormat(parseIsoDuration(v.contentDetails?.duration ?? "")),

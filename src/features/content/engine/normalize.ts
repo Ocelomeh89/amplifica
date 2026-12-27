@@ -4,6 +4,7 @@ import type { MetricSnapshot, Platform } from "./types";
 export type PostForMath = {
   id: string;
   platform: Platform;
+  account: string;
   format: string;
   media_type: string;
   pillar: string;

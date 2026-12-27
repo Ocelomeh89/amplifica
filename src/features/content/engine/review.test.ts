@@ -139,16 +139,23 @@ describe("weekGain and the tiles", () => {
   it("weekGain is null when no post has a snapshot before the end, and skips a metric a point lacks", () => {
     expect(weekGain([{ posted_at: "x", series: [{ at: "2026-11-20T10:00:00Z", views: 5 }] }], "views", from, to)).toBeNull();
     expect(weekGain([{ posted_at: "x", series: [{ at: "2026-11-12T10:00:00Z", views: 5 }] }], "saves", from, to)).toBeNull();
-    expect(weekGain([{ posted_at: "x", series: [{ at: "2026-11-12T10:00:00Z", views: 5, saves: 3 }] }], "saves", from, to)).toBe(3);
+    expect(weekGain([{ posted_at: "2026-11-11T12:00:00Z", series: [{ at: "2026-11-12T10:00:00Z", views: 5, saves: 3 }] }], "saves", from, to)).toBe(3);
+  });
+
+  it("weekGain leaves out an older post first seen in the week, so connecting an account is not a gain", () => {
+    const seen = { posted_at: "2026-10-01T12:00:00Z", series: [{ at: "2026-11-12T10:00:00Z", views: 1500 }] };
+    const fresh = { posted_at: "2026-11-11T12:00:00Z", series: [{ at: "2026-11-12T10:00:00Z", views: 40 }] };
+    expect(weekGain([seen, fresh], "views", from, to)).toBe(40);
+    expect(weekGain([seen], "views", from, to)).toBeNull();
   });
 
   const weekly = [
     { at: "2026-10-11T12:00:00Z", views: 100 }, { at: "2026-10-18T12:00:00Z", views: 200 }, { at: "2026-10-25T12:00:00Z", views: 400 },
     { at: "2026-11-01T12:00:00Z", views: 500 }, { at: "2026-11-08T12:00:00Z", views: 700 }, { at: "2026-11-15T12:00:00Z", views: 1000 },
   ];
-  it("usual is the median of the earlier full weeks, and the multiple follows", () => {
+  it("usual is the median of the earlier full weeks the post was already being read in, and the multiple follows", () => {
     const t = accountTiles([{ posted_at: "2026-10-01T00:00:00Z", series: weekly }], [], WEEK, AS_OF);
-    expect(t.views).toEqual({ total: 300, usual: 100, multiple: 3 });
+    expect(t.views).toEqual({ total: 300, usual: 150, multiple: 2 });
     expect(t.saves).toEqual({ total: null, usual: null, multiple: null });
   });
   it("usual is null when there are no earlier weeks", () => {

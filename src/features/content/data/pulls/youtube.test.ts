@@ -35,6 +35,7 @@ describe("mapVideo", () => {
     const out = mapVideo(long, [thread]);
     expect(out).toEqual({
       platform: "youtube",
+      account: "",
       external_id: "abc123XYZ",
       url: "https://www.youtube.com/watch?v=abc123XYZ",
       format: "youtube",

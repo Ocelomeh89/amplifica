@@ -22,6 +22,9 @@ Daily platform pulls, snapshots, baselines, Overview and Performance (slice 1). 
   comments are insert-ignore, so a hand-logged post keeps its idea link.
 - External ids match `engine/posts.ts`: Instagram shortcode, YouTube video id,
   beehiiv slug. A YouTube video of 60 seconds or less is a `reel`.
-- The cron refreshes `media_type` and `thumbnail_url` on existing posts and nothing else; `upsertPosts` stays insert-ignore.
+- One Instagram account is pulled at a time: the one behind `COMPOSIO_IG_CONNECTION_ID` (@miggraf since 2026-12-27, @amplificawealth
+  before). Every post and follower reading stores its `account`, and `baselineGroup` includes it, so a post is only compared with posts
+  from the same account. Changing the connection needs no code: older posts stay, with the numbers they last had.
+- The cron refreshes `account`, `media_type` and `thumbnail_url` on existing posts and nothing else; `upsertPosts` stays insert-ignore.
 - Every baseline uses `WINDOW_DAYS` (90) and `baselineGroup`; there is no second window.
 - `loadPostsForMath` pages the snapshot read in 1,000s; PostgREST caps a single response at 1,000 rows.

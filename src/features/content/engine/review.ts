@@ -170,7 +170,8 @@ function valueBefore(series: SeriesPoint[], metric: "views" | "saves" | "shares"
 
 /**
  * What the whole account gained over [from, to): each post's value at the newest snapshot before `to` minus its value
- * at the newest before `from` (0 for a post published in the window). Null when no post has a snapshot before `to`.
+ * at the newest before `from` (0 for a post published in the window). An older post first seen in the window is left out:
+ * what it gained that week is unknown. Null when no post has a snapshot before `to`.
  */
 export function weekGain(posts: Series, metric: "views" | "saves" | "shares", from: Date, to: Date): number | null {
   let total = 0;
@@ -178,8 +179,10 @@ export function weekGain(posts: Series, metric: "views" | "saves" | "shares", fr
   for (const p of posts) {
     const end = valueBefore(p.series, metric, to);
     if (end === null) continue;
+    const start = valueBefore(p.series, metric, from) ?? (new Date(p.posted_at) >= from ? 0 : null);
+    if (start === null) continue;
     any = true;
-    total += end - (valueBefore(p.series, metric, from) ?? 0);
+    total += end - start;
   }
   return any ? total : null;
 }

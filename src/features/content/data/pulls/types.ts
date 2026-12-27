@@ -5,6 +5,8 @@ export type PulledComment = { external_id: string; author: string; text: string;
 /** One post as every platform pull reports it. `format` is "" for posts we do not queue (feed posts, carousels). */
 export type PulledPost = {
   platform: Platform;
+  /** The Instagram username the post belongs to; "" on platforms with one account. */
+  account: string;
   external_id: string;
   url: string;
   format: Format | "";

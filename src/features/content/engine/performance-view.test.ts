@@ -15,7 +15,7 @@ const tags = (over: Partial<PostTags>): PostTags => ({
 // Ten Reels from 20 days ago; views climb with the index. Three carry the paradox hook.
 const posts = Array.from({ length: 10 }, (_, i) => ({
   id: `p${i}`,
-  platform: "instagram" as const,
+  platform: "instagram" as const, account: "me",
   format: "reel",
   media_type: "reel",
   posted_at: new Date(NOW.getTime() - 20 * 86_400_000).toISOString(),

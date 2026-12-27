@@ -28,7 +28,7 @@ const pct = (v: number | undefined): number | null => (typeof v === "number" ? M
 export function mapBeehiivPost(p: BeehiivPost): PulledPost {
   const email = p.stats?.email;
   return {
-    platform: "beehiiv",
+    platform: "beehiiv", account: "",
     external_id: p.slug,
     url: p.web_url,
     format: "newsletter",

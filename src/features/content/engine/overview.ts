@@ -13,7 +13,7 @@ export function parseWindow(v: string | undefined): Window {
   return isOneOf(WINDOWS, n) ? n : DEFAULT_WINDOW;
 }
 
-export const GROUP_LABEL: Record<string, string> = {
+const GROUP_LABEL: Record<string, string> = {
   "instagram:reel": "Reels",
   "instagram:carousel": "Carousels",
   "instagram:image": "Images",
@@ -25,8 +25,11 @@ export const GROUP_LABEL: Record<string, string> = {
   "youtube:reel": "Shorts",
 };
 
+/** "instagram:reel:me" is "Reels @me"; the account is left out when it is not known. */
 export function groupLabel(group: string): string {
-  return GROUP_LABEL[group] ?? group;
+  const [platform, kind, account] = group.split(":");
+  const label = GROUP_LABEL[`${platform}:${kind}`] ?? group;
+  return account ? `${label} @${account}` : label;
 }
 
 export type OverviewCard = {

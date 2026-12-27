@@ -19,6 +19,7 @@ describe("mapBeehiivPost", () => {
     const out = mapBeehiivPost(post);
     expect(out).toEqual({
       platform: "beehiiv",
+      account: "",
       external_id: "net-worth-is-a-vanity-metric",
       url: "https://newsletter.amplificawealth.com/p/net-worth-is-a-vanity-metric",
       format: "newsletter",

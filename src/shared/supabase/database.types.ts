@@ -684,6 +684,7 @@ export type Database = {
           user_id: string;
           idea_id: string | null;
           platform: "instagram" | "youtube" | "beehiiv" | "x";
+          account: string;
           external_id: string;
           url: string;
           format: string;
@@ -715,6 +716,7 @@ export type Database = {
           user_id: string;
           idea_id?: string | null;
           platform: "instagram" | "youtube" | "beehiiv" | "x";
+          account?: string;
           external_id: string;
           url?: string;
           format?: string;
@@ -741,6 +743,7 @@ export type Database = {
           is_test?: boolean;
         };
         Update: {
+          account?: string;
           idea_id?: string | null;
           url?: string;
           format?: string;
@@ -1403,6 +1406,7 @@ export type Database = {
         Row: {
           user_id: string;
           platform: "instagram";
+          account: string;
           day: string;
           followers: number;
           created_at: string;
@@ -1410,10 +1414,12 @@ export type Database = {
         Insert: {
           user_id: string;
           platform: "instagram";
+          account: string;
           day: string;
           followers: number;
         };
         Update: {
+          account?: string;
           followers?: number;
         };
         Relationships: [];

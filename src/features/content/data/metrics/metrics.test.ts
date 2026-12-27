@@ -4,6 +4,7 @@ import type { Pull, PulledPost } from "../pulls/types";
 
 const post: PulledPost = {
   platform: "instagram",
+  account: "me",
   external_id: "Ddh0MkWxvTI",
   url: "https://www.instagram.com/reel/Ddh0MkWxvTI/",
   format: "reel",
@@ -41,8 +42,8 @@ function fakeDb() {
 describe("storePull", () => {
   it("never blanks a stored value: a post with only one field gets only that field", async () => {
     const { db, calls } = fakeDb();
-    const thumbOnly: PulledPost = { ...post, external_id: "t", media_type: "", thumbnail_url: "https://t/9.jpg" };
-    const typeOnly: PulledPost = { ...post, external_id: "m", media_type: "carousel", thumbnail_url: "" };
+    const thumbOnly: PulledPost = { ...post, external_id: "t", account: "", media_type: "", thumbnail_url: "https://t/9.jpg" };
+    const typeOnly: PulledPost = { ...post, external_id: "m", account: "", media_type: "carousel", thumbnail_url: "" };
     await storePull(db, "user-1", { posts: [thumbOnly, typeOnly], errors: [] }, "2026-09-22T10:00:00.000Z");
     expect(calls.updatePostMedia[0]).toEqual([
       { id: "post-0", thumbnail_url: "https://t/9.jpg" },
@@ -50,11 +51,11 @@ describe("storePull", () => {
     ]);
   });
 
-  it("refreshes media fields only for posts that have them, with only those two columns", async () => {
+  it("refreshes media fields only for posts that have them, with only the account and those two columns", async () => {
     const { db, calls } = fakeDb();
-    const bare: PulledPost = { ...post, external_id: "bare", media_type: "", thumbnail_url: "" };
+    const bare: PulledPost = { ...post, external_id: "bare", account: "", media_type: "", thumbnail_url: "" };
     await storePull(db, "user-1", { posts: [post, bare], errors: [] }, "2026-09-22T10:00:00.000Z");
-    expect(calls.updatePostMedia[0]).toEqual([{ id: "post-0", media_type: "reel", thumbnail_url: "https://t/1.jpg" }]);
+    expect(calls.updatePostMedia[0]).toEqual([{ id: "post-0", account: "me", media_type: "reel", thumbnail_url: "https://t/1.jpg" }]);
   });
 
   it("writes posts, one snapshot per post, and comments as sources keyed to the post", async () => {
@@ -62,7 +63,7 @@ describe("storePull", () => {
     const out = await storePull(db, "user-1", { posts: [post], errors: [] }, "2026-09-22T10:00:00.000Z");
     expect(out).toEqual({ posts: 1, snapshots: 1, comments: 1, media: 1 });
     expect(calls.upsertPosts[0]).toEqual([
-      { user_id: "user-1", platform: "instagram", external_id: "Ddh0MkWxvTI", url: post.url, format: "reel", posted_at: post.posted_at, caption: post.caption },
+      { user_id: "user-1", platform: "instagram", account: "me", external_id: "Ddh0MkWxvTI", url: post.url, format: "reel", posted_at: post.posted_at, caption: post.caption },
     ]);
     expect(calls.insertSnapshots[0]).toEqual([{ user_id: "user-1", post_id: "post-0", captured_at: "2026-09-22T10:00:00.000Z", metrics: { reach: 384, saves: 2 } }]);
     expect(calls.upsertComments[0]).toEqual([
