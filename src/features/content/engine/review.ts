@@ -6,6 +6,7 @@ import type { ValueCount } from "./experiments";
 import { addDays, type FocusDimension } from "./focus";
 import type { NormalizedPost } from "./normalize";
 import { TAG_LABELS } from "./tags";
+import { fromJson } from "@/shared/guards";
 
 // The weekly review's page, as pure math: which posts worked, what the week added up to, the pillar spread, the
 // brand gate's week and the prompt that explains the posts. Nothing here touches the database; data/review.ts
@@ -253,7 +254,7 @@ function failureReasons(g: GateShape | null): string[] {
 export function gateWeek(ideas: GateIdea[], from: Date, to: Date): GateWeek {
   const out: GateWeek = { checked: 0, passed: 0, rewritten: 0, failed: 0, failures: [] };
   for (const { id, title, format, status, gate } of ideas) {
-    const g = (gate ?? null) as GateShape | null;
+    const g = fromJson<GateShape | null>(gate);
     const at = Date.parse(g?.checked_at ?? "");
     if (!(at >= from.getTime() && at < to.getTime())) continue;
     out.checked += 1;
@@ -327,10 +328,10 @@ export function whyOutputSchema(ids: string[]) {
     })
     .superRefine((v, ctx) => {
       const seen = v.whys.map((w) => w.id);
-      if (new Set(seen).size !== seen.length) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Each post id may appear only once." });
+      if (new Set(seen).size !== seen.length) ctx.addIssue({ code: "custom", message: "Each post id may appear only once." });
       const missing = ids.filter((id) => !seen.includes(id));
       const extra = seen.filter((id) => !ids.includes(id));
-      if (missing.length > 0 || extra.length > 0) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Give a sentence for exactly the posts listed." });
+      if (missing.length > 0 || extra.length > 0) ctx.addIssue({ code: "custom", message: "Give a sentence for exactly the posts listed." });
     });
 }
 

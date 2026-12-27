@@ -5,14 +5,15 @@ import { SOURCE_VALUES, evidenceCounts, outcomeOf, tallyRows, type SourceValue }
 import { orderForToday } from "@/features/content/engine/focus";
 import { normalizePosts } from "@/features/content/engine/normalize";
 import { supabaseCompetitorsDb } from "../competitors/supabase-competitors-db";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { DAY, MINUTE } from "../job";
 import { loadPostsForMath } from "../metrics/performance";
 import { loadQueued } from "../queries";
 import { hookOf, loadActiveRules, loadFocus, loadHeldIdeaIds, loadRecentHooks } from "../shared-reads";
 import { loadJudgedOutcomes } from "../test-lab/supabase-tests-db";
 import { loadTopics } from "../topics";
-import { STALE_RUN_MINUTES, type BriefView, type CompetitorCandidate, type ExperimentRow, type RunRow, type TodayDb } from "./today";
+import { STALE_RUN_MINUTES, type BriefView, type CompetitorCandidate, type ExperimentRow, type OnDemandRun, type RunRow, type TodayDb } from "./today";
+import { fromJson } from "@/shared/guards";
 
 const WINNER_HOOKS = 10;
 const LIVE = ["open", "posted", "judged", "unjudged"] as const;
@@ -24,7 +25,8 @@ const IDEA_COLUMNS = "id, title, hook, pillar, hook_alt, status, hook_type, topi
 type StoredExperiment = Omit<ExperimentRow, "recipe" | "judge_metrics"> & { recipe: Json; judge_metrics: Json };
 const toExp = (r: StoredExperiment): ExperimentRow => ({ ...r, recipe: fromJson(r.recipe), judge_metrics: fromJson(r.judge_metrics) });
 
-const unique = (ids: (string | null)[]): string[] => [...new Set(ids.filter((id) => id !== null && id !== ""))] as string[];
+const isOnDemand = (r: RunRow): r is OnDemandRun => r.kind === "swap" || r.kind === "moment";
+const unique = (ids: (string | null)[]): string[] => [...new Set(ids.filter((id): id is string => id !== null && id !== ""))];
 const byId = <T extends { id: string }>(rows: T[]) => new Map(rows.map((r) => [r.id, r]));
 
 /** Every query filters by the owner: the cron and the background jobs run with the admin client, which bypasses RLS. */
@@ -277,7 +279,7 @@ export function supabaseTodayDb(client: Client, userId: string): TodayDb & { pos
 
       const staleBefore = now.getTime() - STALE_RUN_MINUTES * MINUTE;
       const runList = dayRuns.map((r): RunRow => (r.status === "pending" && new Date(r.created_at).getTime() < staleBefore ? { ...r, status: "failed", error: "Timed out" } : r));
-      const onDemand = runList.filter((r) => r.kind === "swap" || r.kind === "moment");
+      const onDemand = runList.filter(isOnDemand);
       const { ev } = await evidence(now);
       const queued = await loadQueued(client, userId);
 

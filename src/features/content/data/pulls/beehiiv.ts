@@ -1,4 +1,6 @@
 import type { Pull, PulledPost } from "./types";
+import { messageOf } from "@/shared/guards";
+import { readJson } from "../db";
 
 // beehiiv API v2, the same key the calculator uses. Not shared with
 // features/calculator: features may not import each other.
@@ -62,12 +64,12 @@ export async function pullBeehiiv(env: BeehiivEnv, fetchImpl: typeof fetch = fet
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) return { posts, errors: [`beehiiv: posts page ${page} failed with ${res.status}`] };
-      const body = (await res.json()) as PostsPage;
+      const body = await readJson<PostsPage>(res);
       posts.push(...body.data.map(mapBeehiivPost));
       if (page >= body.total_pages) break;
     }
     return { posts, errors: [] };
   } catch (e) {
-    return { posts, errors: [`beehiiv: ${(e as Error).message}`] };
+    return { posts, errors: [`beehiiv: ${messageOf(e)}`] };
   }
 }

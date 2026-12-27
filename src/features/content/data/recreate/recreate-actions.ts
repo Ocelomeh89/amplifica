@@ -20,8 +20,8 @@ export type RecreateActionResult = { error: string | null; message?: string; liv
 
 const ON_THE_WAY = "3 options on the way to your Inbox.";
 
-const startSchema = z.object({ postId: z.string().uuid(), mode: z.enum(RECREATE_MODES) });
-const pickSchema = z.object({ id: z.string().uuid(), index: z.coerce.number().int().min(0).max(2) });
+const startSchema = z.object({ postId: z.uuid(), mode: z.enum(RECREATE_MODES) });
+const pickSchema = z.object({ id: z.uuid(), index: z.coerce.number().int().min(0).max(2) });
 
 function afterStart(result: StartResult, userId: string, caller: ToolCaller): RecreateActionResult {
   if (!result.ok) return { error: result.error, liveId: result.liveId };

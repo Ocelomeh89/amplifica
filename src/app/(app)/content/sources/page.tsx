@@ -45,9 +45,9 @@ export default async function ContentSourcesPage() {
           canGenerate={canGenerate}
           sources={found.map((s) => ({
             ...s,
-            angle: s.angle ?? "open",
-            note: s.note ?? "",
-            competitor: s.competitor ?? "",
+            angle: s.angle,
+            note: s.note,
+            competitor: s.competitor,
           }))}
         />
       </Card>

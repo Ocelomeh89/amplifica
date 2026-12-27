@@ -20,7 +20,7 @@ export const LACKS_MIN_REST = 15;
 export const SMALL_SAMPLE = "Small sample. Read these as hints, not rules.";
 
 /** A multiplier that has settled enough to rank: settled, or matched at day 7 or later. */
-export function isEligible(m: Multiplier): boolean {
+export function isEligible(m: Multiplier): m is Multiplier & { n_views: number } {
   if (m.n_views === null) return false;
   if (m.mode === "settled") return true;
   return m.mode === "matched" && m.day !== null && m.day >= MIN_MATCHED_DAY;
@@ -80,9 +80,11 @@ export function winnerInsights(
   const since = windowStart.getTime();
   const ranked = posts
     .filter((p) => p.id !== post.id && p.media_type === post.media_type && p.tagged_at !== null && new Date(p.posted_at).getTime() >= since)
-    .map((p) => ({ p, m: scores.get(p.id)?.multiplier }))
-    .filter((x): x is { p: WinnerPost; m: Multiplier } => x.m !== undefined && isEligible(x.m))
-    .sort((a, b) => (b.m.n_views as number) - (a.m.n_views as number) || (a.p.id < b.p.id ? -1 : 1));
+    .flatMap((p) => {
+      const m = scores.get(p.id)?.multiplier;
+      return m && isEligible(m) ? [{ p, views: m.n_views }] : [];
+    })
+    .sort((a, b) => b.views - a.views || (a.p.id < b.p.id ? -1 : 1));
 
   if (ranked.length < MIN_ELIGIBLE) return { state: "thin", have: ranked.length, need: MIN_ELIGIBLE };
 
@@ -103,7 +105,7 @@ export function winnerInsights(
   let message: string | null = null;
   if (post.message && post.message !== "none") {
     const carrying = ranked.filter((x) => x.p.message === post.message);
-    const above = carrying.filter((x) => (x.m.n_views as number) > 1).length;
+    const above = carrying.filter((x) => x.views > 1).length;
     const k = carrying.length;
     message = `Message: ${TAG_LABELS[post.message] ?? post.message}. ${k} post${k === 1 ? "" : "s"} carr${k === 1 ? "ies" : "y"} it, ${above} above median.`;
   }

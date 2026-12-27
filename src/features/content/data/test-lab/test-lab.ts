@@ -40,7 +40,8 @@ import {
 } from "@/features/content/engine/test-lab-verdict";
 import { addedFigures, gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { ToolCaller } from "../claude";
-import { MINUTE, messageOf } from "../job";
+import { MINUTE } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // Trial Reel tests (slice B): the flow, over a TestsDb so every branch is testable without a database.
 // A proposal is a `proposing` row, filled in after the response; the first valid question the writer and the
@@ -303,19 +304,19 @@ export async function judgeTest(db: TestsDb, t: TestView, now: Date): Promise<bo
   const verdict = testVerdict(a.typed_views, b.typed_views);
   const [labels, median] = await Promise.all([db.labels(), db.median24h(now)]);
   const at = now.toISOString();
-  const reading = (v: VersionRow) => ({
+  const reading = (v: VersionRow, views: number) => ({
     label: v.label,
-    views_24h: v.typed_views as number,
+    views_24h: views,
     saves_24h: v.typed_saves,
     shares_24h: v.typed_shares,
     read_at: at,
-    promote: shouldPromote(v.typed_views as number, median),
+    promote: shouldPromote(views, median),
   });
   return db.judge(t.id, {
     verdict,
     verdict_line: verdictLine({ variable: t.variable, a: { label: labelFor(labels, t.variable, a.value), views: a.typed_views }, b: { label: labelFor(labels, t.variable, b.value), views: b.typed_views }, verdict }),
     judged_at: at,
-    versions: [reading(a), reading(b)],
+    versions: [reading(a, a.typed_views), reading(b, b.typed_views)],
   });
 }
 
@@ -387,11 +388,25 @@ export async function readResult(db: TestsDb, deps: Effects, a: { userId: string
 /** Seconds a conclusion needs: one short Claude call. */
 const CONCLUSION_NEEDS_SECONDS = 45;
 
+/** One judged test's conclusion. Kept only with at most two sentences and no figure the numbers lack. */
+async function writeConclusion(db: TestsDb, caller: ToolCaller, t: TestView, labels: Record<string, string>): Promise<boolean> {
+  const turn = renderConclusionTurn(t, (v) => labelFor(labels, t.variable ?? "", v));
+  const raw = await caller.call({
+    system: conclusionSystemPrompt(),
+    text: turn,
+    tool: { name: CONCLUSION_TOOL_NAME, description: "Record the two-sentence conclusion.", schema: conclusionToolSchema() },
+    maxTokens: 500,
+  });
+  const text = conclusionSchema.safeParse(raw).data?.conclusion;
+  if (text === undefined || sentenceCount(text) > CONCLUSION_MAX_SENTENCES || addedFigures({ turn }, { conclusion: text }).length > 0) return false;
+  await db.setConclusion(t.id, text);
+  return true;
+}
+
 /**
- * Writes the two-sentence conclusion for each judged test that has none. It is analysis for Miguel, not content, so
- * it skips the brand gate (like the review's why sentences). A conclusion is kept only with at most two sentences
- * and no figure the numbers lack; otherwise the page keeps showing the verdict line and the next run tries again.
- * Never throws. Returns how many were stored.
+ * Writes the conclusion for each judged test that has none. It is analysis for Miguel, not content, so it skips the
+ * brand gate (like the review's why sentences). Without a kept conclusion the page keeps showing the verdict line and
+ * the next run tries again. Never throws. Returns how many were stored.
  */
 export async function writeConclusions(db: TestsDb, caller: ToolCaller, timeLeft: () => number): Promise<number> {
   let written = 0;
@@ -399,23 +414,8 @@ export async function writeConclusions(db: TestsDb, caller: ToolCaller, timeLeft
     const [pending, labels] = await Promise.all([db.withoutConclusion(), db.labels()]);
     for (const t of pending) {
       if (timeLeft() < CONCLUSION_NEEDS_SECONDS) break;
-      try {
-        const turn = renderConclusionTurn(t, (v) => labelFor(labels, t.variable ?? "", v));
-        const raw = await caller.call({
-          system: conclusionSystemPrompt(),
-          text: turn,
-          tool: { name: CONCLUSION_TOOL_NAME, description: "Record the two-sentence conclusion.", schema: conclusionToolSchema() },
-          maxTokens: 500,
-        });
-        const parsed = conclusionSchema.safeParse(raw);
-        if (!parsed.success) continue;
-        const text = parsed.data.conclusion;
-        if (sentenceCount(text) > CONCLUSION_MAX_SENTENCES || addedFigures({ turn }, { conclusion: text }).length > 0) continue;
-        await db.setConclusion(t.id, text);
-        written += 1;
-      } catch {
-        /* this one stays on its verdict line and is tried again at the next cron */
-      }
+      // A failed call leaves this one on its verdict line; it is tried again at the next cron.
+      if (await writeConclusion(db, caller, t, labels).catch(() => false)) written += 1;
     }
   } catch {
     /* nothing to write this run */

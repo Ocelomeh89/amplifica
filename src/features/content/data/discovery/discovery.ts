@@ -36,7 +36,8 @@ import {
 } from "@/features/content/engine/discovery";
 import { JUDGE_TOOL, judgeOutcome, judgeSchema, judgeSystemPrompt, judgeToolSchema, quotesAreReal, renderJudgeTurn } from "@/features/content/engine/discovery-judge";
 import type { ToolCaller } from "../claude";
-import { DAY, MINUTE, messageOf } from "../job";
+import { DAY, MINUTE } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // Slice C: the creator-discovery flow. The candidate row is the state machine: every
 // candidate carries an outcome and each call moves whatever is ready one step.
@@ -135,7 +136,7 @@ async function sizeGathered(db: DiscoveryDb, own: number, now: Date, attempted: 
     if (c.followers === null && !attempted) continue;
     const outcome = sizeOutcome(c.followers, own);
     if (outcome === "sized") await db.setCandidate(c.id, "gathered", { outcome, own_followers: own }, at);
-    else if (outcome === "out_of_band") await db.setCandidate(c.id, "gathered", { outcome, own_followers: own, reason: `${followersLine(c.followers as number, own).replace(", ", " is ")}; the band is 2x to 20x` }, at);
+    else if (outcome === "out_of_band" && c.followers !== null) await db.setCandidate(c.id, "gathered", { outcome, own_followers: own, reason: `${followersLine(c.followers, own).replace(", ", " is ")}; the band is 2x to 20x` }, at);
     else await db.setCandidate(c.id, "gathered", { outcome, own_followers: own, reason: "No follower count (private or gone)" }, at);
   }
 }
@@ -399,7 +400,7 @@ export async function judgeSampled(db: DiscoveryDb, caller: ToolCaller, a: { now
     if (a.timeLeft() < JUDGE_SECONDS + DISCOVERY_RESERVE_SECONDS) break;
     // An outage or a bad key is not the candidate's fault: leave it as it was and stop for this call.
     const patch = isActive(c.sample, a.now)
-      ? await judge(db, caller, c).catch((e) => {
+      ? await judge(db, caller, c).catch((e: unknown) => {
           console.error("content discovery judge", c.username, messageOf(e));
           return null;
         })
@@ -445,6 +446,16 @@ export async function suggestFits(db: DiscoveryDb, now: Date): Promise<{ suggest
   return { suggested, dropped };
 }
 
+/** The one line that says what a call did, most important first. */
+function noteFor(report: DiscoveryReport, collected: CollectOut, startNote: string | null): string {
+  if (collected.note !== null) return collected.note;
+  if (collected.errors.length > 0) return `Could not read an Apify run: ${collected.errors[0]}`;
+  if (report.judged > 0 || report.suggested > 0) return `Looked at ${report.judged} accounts, suggested ${report.suggested}.`;
+  if (startNote !== null) return startNote;
+  if (report.started) return `Started the ${report.started} run.`;
+  return report.stage === "waiting_on_apify" ? "Waiting on Apify." : "Nothing to do.";
+}
+
 /** Lapse, collect, start the next run, judge, suggest. `caller` null skips judging and suggesting (the cron). */
 export async function advanceDiscovery(
   db: DiscoveryDb,
@@ -472,12 +483,7 @@ export async function advanceDiscovery(
     if ((await db.pendingRuns()).length > 0) report.stage = "waiting_on_apify";
     else if (sampledLeft > 0) report.stage = "judging";
     else if (judgedHere) report.stage = "done";
-    report.note =
-      collected.note ??
-      (collected.errors.length > 0 ? `Could not read an Apify run: ${collected.errors[0]}` : null) ??
-      (report.judged > 0 || report.suggested > 0 ? `Looked at ${report.judged} accounts, suggested ${report.suggested}.` : null) ??
-      start.note ??
-      (report.started ? `Started the ${report.started} run.` : report.stage === "waiting_on_apify" ? "Waiting on Apify." : "Nothing to do.");
+    report.note = noteFor(report, collected, start.note);
   } catch (e) {
     console.error("content discovery", messageOf(e));
     report.note = `Discovery stopped: ${messageOf(e)}`;

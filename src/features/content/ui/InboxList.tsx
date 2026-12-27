@@ -41,8 +41,7 @@ export default function InboxList({ ideas, sourceUrls, siblingsById, badges, sha
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (ideas.length === 0) return;
       if (e.key === "j") setFocusId(ideas[Math.min(focusIndex + 1, ideas.length - 1)].id);
       else if (e.key === "k") setFocusId(ideas[Math.max(focusIndex - 1, 0)].id);
@@ -63,6 +62,7 @@ export default function InboxList({ ideas, sourceUrls, siblingsById, badges, sha
   }, [ideas, focusIndex, busy]);
 
   useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the tests' DOM has no scrollIntoView
     document.querySelector(`[data-idea-id="${ideas[focusIndex]?.id}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [focusIndex, ideas]);
 

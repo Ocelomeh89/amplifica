@@ -1,10 +1,11 @@
 import { PILLAR_SLUGS } from "@/features/content/engine/brand";
 import { externalIdFromUrl } from "@/features/content/engine/posts";
 import type { PostTags } from "@/features/content/engine/tags";
-import { fromJson, queries, type Client } from "../db";
+import { queries, type Client } from "../db";
 import { DEFAULT_COMPOSIO_USER_ID, listIgMedia, type ComposioEnv } from "../pulls/instagram";
 import { topicsDb } from "../topics";
 import { TAGGABLE_MEDIA, pickLocked, type MediaUrlLookup, type QueueRow, type TagsDb } from "./tags";
+import { fromJson } from "@/shared/guards";
 
 const TAG_COLUMNS = "hook_type, onscreen_text, message, topic, cta_type, post_style, cover_face, cover_text, cover_number";
 const QUEUE_COLUMNS = `id, external_id, url, media_type, posted_at, caption, hook_used, thumbnail_url, tag_locks, ${TAG_COLUMNS}` as const;

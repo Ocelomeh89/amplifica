@@ -26,7 +26,8 @@ export type TableRow = NormalizedPost & PostTags & {
   evergreen: boolean;
 };
 
-type Col = { key: keyof TableRow; label: string; numeric?: boolean };
+type SortKey = "posted_at" | "platform" | "format" | "media_type" | "views" | "n_views" | "reach" | "n_saves" | "n_shares" | "n_watch" | "n_reach" | "status";
+type Col = { key: SortKey; label: string; numeric?: boolean };
 const COLS: Col[] = [
   { key: "posted_at", label: "Posted" },
   { key: "platform", label: "Platform" },
@@ -48,14 +49,14 @@ const cell = "py-2 pr-3";
 const numeric = "py-2 pr-3 text-right tabular-nums";
 const link = "text-purple hover:underline";
 
-type Sort = { key: keyof TableRow; dir: 1 | -1 };
+type Sort = { key: SortKey; dir: 1 | -1 };
 type PanelKind = "detail" | "edit";
 
 /** Rows with no value go last in either direction. */
 function compareBy({ key, dir }: Sort) {
   return (a: TableRow, b: TableRow): number => {
-    const av = a[key] as string | number | null;
-    const bv = b[key] as string | number | null;
+    const av = a[key];
+    const bv = b[key];
     if (av == null || bv == null) return Number(av == null) - Number(bv == null);
     return (av < bv ? -1 : av > bv ? 1 : 0) * dir;
   };

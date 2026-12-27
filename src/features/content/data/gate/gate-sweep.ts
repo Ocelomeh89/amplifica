@@ -2,11 +2,10 @@ import type { GateFields } from "@/features/content/engine/brand";
 import { gatePiece, type GateOutcome } from "./brand-gate";
 import type { Topic } from "../topics";
 import type { ToolCaller } from "../claude";
+import type { OutlineBeat } from "@/features/content/engine/types";
 
 // Releases ideas the brand gate holds: a pass goes to the Inbox, a fail to gate_failed, and an
 // error leaves the idea gating for the next sweep. Never throws for one idea's sake.
-
-export type OutlineBeat = { beat: string; note: string };
 
 export type GatingIdea = {
   id: string;
@@ -79,7 +78,7 @@ export async function runGateSweep(
   const width = Math.max(1, a.concurrency ?? 1);
   const ideas = await db.gatingIdeas(a.limit, a.ids);
   // Without the list the gate still checks; the ideas just get no topic until the topic backfill reaches them.
-  const topics = await db.topics().catch((e) => {
+  const topics = await db.topics().catch((e: unknown) => {
     console.error("brand gate: could not read the topic list", e instanceof Error ? e.message : e);
     return undefined;
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { chicagoIsoDate, chicagoWeekdayHour } from "./best-times";
+import { fromJson, isOneOf, mapKeys } from "@/shared/guards";
 
 // The brand standard every content-engine idea is checked against (the brand gate).
 // SOURCE: ~/.claude/skills/brand-writing/SKILL.md (Miguel's brand-writing skill), with the vault
@@ -14,13 +15,7 @@ export const PILLARS = [
   { slug: "w2-advantage", name: "The W-2 Advantage", question: "What if your paycheck isn't the thing holding you back?" },
   { slug: "life-by-design", name: "Life by Design", question: "For what are we building this wealth?" },
 ] as const;
-export const PILLAR_SLUGS = PILLARS.map((p) => p.slug) as unknown as readonly [
-  "freedom-paradox",
-  "expensive-tuition",
-  "physics-of-wealth",
-  "w2-advantage",
-  "life-by-design",
-];
+export const PILLAR_SLUGS = PILLARS.map((p) => p.slug);
 export type PillarSlug = (typeof PILLARS)[number]["slug"];
 
 // The seed topics under each pillar, from "Topics" in the vault note C - Writing/Brand Content Pillars
@@ -75,7 +70,7 @@ export const AMPLIFICA_PILLARS = [
   { slug: "investment-strategies", name: "Investment Strategies" },
   { slug: "living-in-the-margin", name: "Living in the Margin" },
 ] as const;
-const AMPLIFICA_SLUGS = AMPLIFICA_PILLARS.map((p) => p.slug) as unknown as readonly [string, ...string[]];
+const AMPLIFICA_SLUGS = AMPLIFICA_PILLARS.map((p) => p.slug);
 export type AmplificaPillar = (typeof AMPLIFICA_PILLARS)[number]["slug"];
 
 export const READERS = ["daniel", "stephen"] as const;
@@ -95,7 +90,7 @@ export const GATE_ITEMS = [
   { item: "amplifica-layer", label: "Amplifica layer" },
   { item: "retired-words", label: "No retired vocabulary" },
 ] as const;
-const ITEM_KEYS = GATE_ITEMS.map((g) => g.item) as unknown as readonly [string, ...string[]];
+const ITEM_KEYS = GATE_ITEMS.map((g) => g.item);
 export type GateItem = (typeof GATE_ITEMS)[number]["item"];
 
 /** Miguel's verified figures: the only real numbers about him a piece may use, each with its qualifier. */
@@ -294,9 +289,10 @@ export function renderGateTurn(a: { format: string; fields: GateFields; rewrite:
     ? "Check this piece. If it fails, also rewrite it so it passes, returning every field under rewrite."
     : "Check this piece. Do not rewrite it.";
   const base = `Format: ${a.format}\n\n${body}\n\n${ask}`;
-  if (!a.topics || a.topics.length === 0) return base;
+  const { topics = [] } = a;
+  if (topics.length === 0) return base;
   const byPillar = PILLAR_SLUGS.map((p) => {
-    const mine = a.topics!.filter((t) => t.pillar === p);
+    const mine = topics.filter((t) => t.pillar === p);
     return mine.length === 0 ? "" : `${p}:\n${mine.map((t) => `- ${t.slug}: ${t.label}`).join("\n")}`;
   }).filter(Boolean);
   return `${base}\n\nTopics (slug: label), by pillar:\n${byPillar.join("\n")}\n\nAlso give \`topic\`: the slug under your pillar that fits best, or null.`;
@@ -320,10 +316,10 @@ export function gateOutputSchema(keys: string[], rewrite: boolean) {
   });
   return base.superRefine((v, ctx) => {
     if (v.verdict === "pass" && (v.reader === null || v.pillar === null || v.amplifica_pillar === null)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A pass names the reader and both pillars." });
+      ctx.addIssue({ code: "custom", message: "A pass names the reader and both pillars." });
     }
-    if (v.verdict === "fail" && v.failed.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A fail lists what failed." });
-    if (rewrite && v.verdict === "fail" && !v.rewrite) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "A fail must include the rewrite." });
+    if (v.verdict === "fail" && v.failed.length === 0) ctx.addIssue({ code: "custom", message: "A fail lists what failed." });
+    if (rewrite && v.verdict === "fail" && !v.rewrite) ctx.addIssue({ code: "custom", message: "A fail must include the rewrite." });
   });
 }
 
@@ -357,21 +353,21 @@ const DAY = 86_400_000;
 
 /** Count per personal pillar for the current America/Chicago week (Monday first). Other values are skipped. */
 export function pillarBalance(rows: { pillar: string; at: string }[], now: Date): Record<PillarSlug, number> {
-  const out = Object.fromEntries(PILLAR_SLUGS.map((s) => [s, 0])) as Record<PillarSlug, number>;
+  const out = mapKeys(PILLAR_SLUGS, () => 0);
   const today = chicagoIsoDate(now);
   const start = chicagoIsoDate(new Date(now.getTime() - chicagoWeekdayHour(now.toISOString()).weekday * DAY));
   for (const r of rows) {
     const d = chicagoIsoDate(new Date(r.at));
-    if (d >= start && d <= today && r.pillar in out) out[r.pillar as PillarSlug] += 1;
+    if (d >= start && d <= today && isOneOf(PILLAR_SLUGS, r.pillar)) out[r.pillar] += 1;
   }
   return out;
 }
 
 /** The card line for a gated idea, e.g. "Daniel · The W-2 Advantage"; null before the gate or on a fail. */
 export function gateLine(gate: unknown): string | null {
-  const r = (gate as { result?: Partial<GateResult> } | null)?.result;
-  if (!r || r.verdict !== "pass" || !r.reader || !r.pillar) return null;
-  return `${r.reader[0].toUpperCase()}${r.reader.slice(1)} · ${pillarName(r.pillar)}`;
+  const r = fromJson<{ result?: Partial<GateResult> } | null>(gate)?.result;
+  if (r?.verdict !== "pass" || !r.reader || !r.pillar) return null;
+  return `${r.reader.charAt(0).toUpperCase()}${r.reader.slice(1)} · ${pillarName(r.pillar)}`;
 }
 
 export function gateItemLabel(item: string): string {

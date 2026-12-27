@@ -3,6 +3,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/shared/supabase/database.types";
 import { FORMAT_LABEL, type Format, type OutlineBeat } from "@/features/content/engine/types";
+import { fromJson } from "@/shared/guards";
+import { readJson } from "./db";
 
 // ClickUp task creation for liked ideas. Best effort by design: the Like is
 // the point, the task is a mirror. Failures return null and are logged; the
@@ -24,7 +26,7 @@ export type IdeaForTask = {
 export function taskFor(idea: IdeaForTask, siteUrl: string): { name: string; markdown: string } {
   const label = `[${FORMAT_LABEL[idea.format]}] `;
   const name = (label + idea.hook).slice(0, 200);
-  const beats = (Array.isArray(idea.outline) ? idea.outline : []) as OutlineBeat[];
+  const beats = Array.isArray(idea.outline) ? fromJson<OutlineBeat[]>(idea.outline) : [];
   const markdown = [
     `**${idea.title}**`,
     "",
@@ -59,7 +61,7 @@ export async function createClickUpTask(
       console.error(`clickup: create task failed with ${res.status}`);
       return null;
     }
-    const data = (await res.json()) as { id?: string; url?: string };
+    const data = await readJson<{ id?: string; url?: string }>(res);
     if (!data.id) return null;
     return { id: data.id, url: data.url ?? "" };
   } catch (e) {
@@ -140,7 +142,7 @@ export async function syncQueuedIdeasToClickUp(
     .is("clickup_task_id", null)
     .order("feedback_at", { ascending: false })
     .limit(5);
-  if (error || !ideas) return 0;
+  if (error) return 0;
 
   const results = await Promise.allSettled(
     ideas.map(async (idea) => {

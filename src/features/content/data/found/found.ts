@@ -190,7 +190,8 @@ export async function mineFound(deps: FoundDeps, userId: string, input: FoundInp
     // A PDF's text is not stored, so keep Claude's excerpt for display. On a re-mine the
     // existing excerpt is kept when Claude returns none.
     const excerpt = (answer.source_excerpt ?? "").slice(0, EXCERPT_CHARS);
-    const meta = resolved.pdf ? { ...resolved.meta, text: excerpt || String(resolved.meta.text ?? "") } : resolved.meta;
+    const kept = typeof resolved.meta.text === "string" ? resolved.meta.text : "";
+    const meta = resolved.pdf ? { ...resolved.meta, text: excerpt || kept } : resolved.meta;
     const now = deps.now();
     const payload = toIngestPayload(answer, { kind, external_id, title, url, meta, mined_at: null }, input.angle, chicagoIsoDate(now));
 

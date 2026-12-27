@@ -15,7 +15,6 @@ import {
   type JudgeMetrics,
   type LiveTest,
   type RunKind,
-  type SourceValue,
   type TallyRow,
   type Test,
   type Variable,
@@ -47,7 +46,8 @@ import { gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { Topic } from "../topics";
 import { EMPTY_FOCUS, evidenceWithoutSkipped, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
 import type { CompetitorPostRow } from "../competitors/competitors";
-import { MINUTE, messageOf } from "../job";
+import { MINUTE } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // Slice 5: the day's briefs. Everything here runs against TodayDb so the flow is tested
 // without a database. The background entry points never throw: they run after the
@@ -93,6 +93,7 @@ export type RunRow = {
   error: string;
   created_at: string;
 };
+export type OnDemandRun = RunRow & { kind: "swap" | "moment" };
 
 export type IdeaLite = { id: string; title: string; hook: string; pillar: string; hook_alt: string | null; status: string; hook_type: string; topic: string };
 /** What a brief rewrite changes, so a failed run can put it back (gate and pillar included). */
@@ -113,7 +114,7 @@ export type TodayPage = {
   cronRun: RunRow | null;
   pendingRuns: RunRow[];
   /** Today's failed swap and moment runs, newest first, so the page can say why nothing appeared. */
-  failedRuns: RunRow[];
+  failedRuns: OnDemandRun[];
   verdicts: BriefView[];
   tally: TallyRow[];
   youtube: { id: string; title: string }[];
@@ -164,7 +165,7 @@ export interface TodayDb {
   /** A post seeds at most one brief: stamped whatever happens to the brief. */
   markCompetitorBriefed(postId: string, at: string): Promise<void>;
   /** The `competitor` source a topic brief's idea hangs from; `meta.angle` is the source value. */
-  insertCompetitorSource(c: CompetitorCandidate, angle: SourceValue): Promise<string>;
+  insertCompetitorSource(c: CompetitorCandidate, angle: string): Promise<string>;
   /** Miguel's approved taste rules, best evidence first. */
   activeRules(): Promise<string[]>;
   /** Cancels a live Sharpen on the idea: once a brief claims it, a later Pick must not overwrite the brief. */
@@ -190,11 +191,11 @@ export async function expireUnposted(db: TodayDb, now: Date): Promise<number> {
 export async function judgeDue(db: TodayDb, now: Date): Promise<{ judged: number; unjudged: number }> {
   const due = await db.postedToJudge();
   if (due.length === 0) return { judged: 0, unjudged: 0 };
-  const math = await db.postMath(due.map((d) => d.exp.post_id as string), now);
+  const math = await db.postMath(due.flatMap((d) => d.exp.post_id ?? []), now);
   let judged = 0;
   let unjudged = 0;
   for (const { exp, posted_at } of due) {
-    const m = math.get(exp.post_id as string);
+    const m = math.get(exp.post_id ?? "");
     const result = judgeExperiment({
       postedAt: posted_at,
       multiplier: m?.multiplier ?? NO_MULTIPLIER,
@@ -433,7 +434,7 @@ async function storeBrief(db: TodayDb, { slot, test, subject, brief, gate }: Gat
 
   const { candidate } = subject;
   const newIdea = async () => {
-    const sourceId = await db.insertCompetitorSource(candidate, test.value as SourceValue);
+    const sourceId = await db.insertCompetitorSource(candidate, test.value);
     return { id: await db.insertMomentIdea(momentIdea(brief, test, control, sourceId, day), gate), title: brief.title };
   };
   const idea = subject.from === "form" ? subject.idea : await newIdea();

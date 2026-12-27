@@ -1,5 +1,6 @@
 import { THIN_BASELINE_BELOW, WINDOW_DAYS, median } from "./baseline";
 import { chicagoIsoDate } from "./best-times";
+import { isRecord } from "@/shared/guards";
 
 // Slice 6: competitor posts. Pure logic for the weekly pull's mapping, the per-creator
 // median, popularity, freshness and the copy check; nothing here touches the database.
@@ -55,8 +56,8 @@ const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? 
 export function mapApifyItems(items: unknown[], since: Map<string, Date>): CompetitorPostIn[] {
   const out: CompetitorPostIn[] = [];
   for (const raw of items) {
-    if (!raw || typeof raw !== "object") continue;
-    const it = raw as Record<string, unknown>;
+    if (!isRecord(raw)) continue;
+    const it = raw;
     const owner = str(it.ownerUsername)?.toLowerCase();
     const from = owner ? since.get(owner) : undefined;
     const shortcode = str(it.shortCode);

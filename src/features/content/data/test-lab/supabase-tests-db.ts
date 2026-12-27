@@ -5,7 +5,7 @@ import { evidenceWithoutSkipped, focusCounts, isSkipped, type ExtraOutcome } fro
 import { RECENT_HOOK_DAYS } from "@/features/content/engine/recreate";
 import type { PastTest, PickerInput } from "@/features/content/engine/test-lab-picker";
 import { PROPOSALS_PER_DAY, STALE_PROPOSING_MINUTES, median24h, outcomesOf } from "@/features/content/engine/test-lab-verdict";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { DAY, MINUTE } from "../job";
 import { loadPostsForMath } from "../metrics/performance";
 import { activeFocus, type FocusRow } from "../review/focus";
@@ -13,6 +13,7 @@ import { supabaseFocusDb } from "../review/supabase-focus-db";
 import { hookOf, loadHeldIdeaIds } from "../shared-reads";
 import { loadTopics } from "../topics";
 import type { TestRow, TestView, TestsDb } from "./test-lab";
+import { fromJson } from "@/shared/guards";
 
 const PAST_DAYS = 120;
 const PAST_SHOWN = 50;

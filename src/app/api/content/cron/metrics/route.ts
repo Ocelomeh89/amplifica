@@ -26,6 +26,7 @@ import { chicagoIsoDate } from "@/features/content/engine/best-times";
 import { pullBeehiiv } from "@/features/content/data/pulls/beehiiv";
 import { pullIgFollowers, pullInstagram } from "@/features/content/data/pulls/instagram";
 import { CHANNEL_HANDLE, pullYouTube } from "@/features/content/data/pulls/youtube";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 // Next 14 still caches GET fetches here (the Supabase reads) without this; see wiring.test.ts.
@@ -56,7 +57,7 @@ async function step<T>(name: string, work: () => Promise<T>): Promise<T | { erro
     return await work();
   } catch (e) {
     console.error(`content ${name} failed`, e);
-    return { error: (e as Error).message };
+    return { error: messageOf(e) };
   }
 }
 

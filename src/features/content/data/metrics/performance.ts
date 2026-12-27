@@ -5,7 +5,8 @@ import { pickSnapshots } from "@/features/content/engine/snapshots";
 import type { PostForMath } from "@/features/content/engine/normalize";
 import type { SeriesPoint } from "@/features/content/engine/baseline";
 import type { PostTags } from "@/features/content/engine/tags";
-import { fromJson, type Client } from "../db";
+import { type Client } from "../db";
+import { fromJson } from "@/shared/guards";
 
 export type PostRowForView = PostForMath & PostTags & {
   url: string;

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/shared/supabase/database.types";
+import { fromJson } from "@/shared/guards";
 
 export type Client = SupabaseClient<Database>;
 
@@ -42,7 +43,9 @@ export function queries(scope: string) {
   };
 }
 
-// The one place a jsonb column changes type. The app is the only writer of these columns and checks the
-// value with zod before it is written, so the shape is trusted when it is read back.
-export const fromJson = <T>(value: Json): T => value as T;
+/** A value for a jsonb column. Everything stored this way is plain data, already checked with zod. */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- see above
 export const toJson = (value: unknown): Json => value as Json;
+
+/** The body of an API reply whose shape was recorded. */
+export const readJson = async <T>(res: Response): Promise<T> => fromJson<T>(await res.json());

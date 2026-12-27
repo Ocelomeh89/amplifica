@@ -1,11 +1,12 @@
 import { STALE_PENDING_MINUTES } from "@/features/content/engine/recreate";
 import type { SharpenOption } from "@/features/content/engine/sharpen";
 import type { Json } from "@/shared/supabase/database.types";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { MINUTE } from "../job";
 import { loadActiveRules, loadFocus } from "../shared-reads";
 import { loadTopics } from "../topics";
 import type { SharpenDb, SharpenRow } from "./sharpen";
+import { fromJson } from "@/shared/guards";
 
 const COLUMNS = "id, idea_id, note_id, status, options, error, chips, text, created_at";
 const IDEA_COLUMNS = "id, title, hook, belief_attacked, value_to_listener, why_it_stops, outline, pillar, format, status, obsidian_path";

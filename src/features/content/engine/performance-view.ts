@@ -7,8 +7,8 @@ import { filterByTags, type PostTags, type TagFilter } from "./tags";
  * post, so a filtered card compares that slice against Miguel's typical post, not
  * against itself.
  */
-export function filteredCards<T extends PostForBaseline & PostTags & { caption: string }>(
-  posts: T[],
+export function filteredCards(
+  posts: (PostForBaseline & PostTags & { caption: string })[],
   filters: TagFilter[],
   now: Date,
   window: Window

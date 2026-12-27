@@ -7,9 +7,9 @@ import { ThumbsUp, ThumbsDown } from "lucide-react";
 import type { ContentIdea } from "@/shared/supabase/database.types";
 import type { Format, OutlineBeat } from "@/features/content/engine/types";
 import { likeIdea, passIdea } from "@/features/content/data/actions";
-import { fromJson } from "@/features/content/data/db";
 import FormatBadge from "./FormatBadge";
 import { gateLine } from "@/features/content/engine/brand";
+import { fromJson } from "@/shared/guards";
 
 export type IdeaCardProps = {
   idea: ContentIdea;

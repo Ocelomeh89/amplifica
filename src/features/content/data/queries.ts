@@ -8,12 +8,13 @@ import type { FocusRow } from "./review/focus";
 import type { ContentReview } from "@/shared/supabase/database.types";
 import { summarizeDraft, type DraftState } from "@/features/content/engine/drafts";
 import type { RecreateOption } from "@/features/content/engine/recreate";
-import { fromJson, type Client as Db } from "./db";
+import { type Client as Db } from "./db";
 import { STALE_PENDING_MINUTES } from "@/features/content/engine/recreate";
 import type { OpenRecreation } from "./recreate/recreate";
 import type { SharpenRow } from "./sharpen/sharpen";
 import { supabaseSharpenDb } from "./sharpen/supabase-sharpen-db";
 import { PILLAR_SLUGS, pillarBalance, type PillarSlug } from "@/features/content/engine/brand";
+import { fromJson } from "@/shared/guards";
 
 
 // Reads behind the /content pages. Every query is scoped to the user as well
@@ -164,7 +165,7 @@ export async function loadUnused(db: Db, userId: string, focus: ActiveFocus) {
 export async function loadDraftStates(db: Db, userId: string, ideaIds: string[]): Promise<Record<string, DraftState>> {
   if (ideaIds.length === 0) return {};
   const res = await db.from("content_drafts").select("idea_id, version, stage, lint").eq("user_id", userId).in("idea_id", ideaIds);
-  const byIdea = new Map<string, { version: number; stage: string; lint: unknown }[]>();
+  const byIdea = new Map<string, { version: number; stage: DraftState["stage"]; lint: unknown }[]>();
   for (const r of rowsOf(res)) byIdea.set(r.idea_id, [...(byIdea.get(r.idea_id) ?? []), r]);
   const out: Record<string, DraftState> = {};
   for (const [id, rows] of byIdea) {
@@ -260,7 +261,7 @@ export type GateFailedRow = { id: string; title: string; format: Format; source:
 
 /** The gate's failed items; a check that never ran gives its error as a reason with no item. */
 function failedOf(gate: unknown): { item: string; reason: string }[] {
-  const g = gate as { result?: { failed?: { item: string; reason: string }[] }; error?: string } | null;
+  const g = fromJson<{ result?: { failed?: { item: string; reason: string }[] }; error?: string } | null>(gate);
   const failed = (g?.result?.failed ?? []).map((f) => ({ item: f.item, reason: f.reason }));
   return failed.length === 0 && g?.error ? [{ item: "", reason: g.error }] : failed;
 }
@@ -275,13 +276,13 @@ export async function loadGateFailed(db: Db, userId: string): Promise<GateFailed
     .order("updated_at", { ascending: false })
     .limit(50);
   if (error) throw new Error(`gate failed ideas: ${error.message}`);
-  const rows = data ?? [];
+  const rows = data;
   const sourceIds = Array.from(new Set(rows.map((r) => r.source_id).filter((x): x is string => x !== null)));
   const titles = new Map<string, string>();
   if (sourceIds.length > 0) {
     const { data: sources, error: e2 } = await db.from("content_sources").select("id, title").eq("user_id", userId).in("id", sourceIds);
     if (e2) throw new Error(`gate failed sources: ${e2.message}`);
-    for (const s of sources ?? []) titles.set(s.id, s.title);
+    for (const s of sources) titles.set(s.id, s.title);
   }
   return rows.map((r) => ({
     id: r.id,
@@ -302,9 +303,10 @@ export async function loadPillarBalance(db: Db, userId: string, now: Date): Prom
   if (ideas.error) throw new Error(`pillar balance ideas: ${ideas.error.message}`);
   if (posts.error) throw new Error(`pillar balance posts: ${posts.error.message}`);
   const rows = [
-    ...((ideas.data ?? []) as { pillar: string; gate: { checked_at?: string; result?: { verdict?: string } } | null }[])
-      .filter((i) => i.gate?.result?.verdict === "pass" && i.gate.checked_at)
-      .map((i) => ({ pillar: i.pillar, at: i.gate!.checked_at! })),
+    ...ideas.data.flatMap(({ pillar, gate }) => {
+      const g = fromJson<{ checked_at?: string; result?: { verdict?: string } } | null>(gate);
+      return g?.result?.verdict === "pass" && g.checked_at ? [{ pillar, at: g.checked_at }] : [];
+    }),
     ...rowsOf(posts).map((p) => ({ pillar: p.message, at: p.posted_at })),
   ];
   return pillarBalance(rows, now);

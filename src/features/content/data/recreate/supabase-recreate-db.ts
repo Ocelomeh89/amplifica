@@ -4,12 +4,13 @@ import { normalizePosts } from "@/features/content/engine/normalize";
 import { postFigures, type Figure } from "@/features/content/engine/post-figures";
 import type { RecreateOption } from "@/features/content/engine/recreate";
 import { winnerInsights } from "@/features/content/engine/winners";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { DAY } from "../job";
 import { loadPostsForMath } from "../metrics/performance";
 import { hookOf, loadFocus, loadRecentHooks } from "../shared-reads";
 import { loadTopics } from "../topics";
 import type { RecreateDb, RecreationRow } from "./recreate";
+import { fromJson } from "@/shared/guards";
 
 const COLUMNS = "id, source_post_id, mode, status, options, error, idea_id, created_at";
 

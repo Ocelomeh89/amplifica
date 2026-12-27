@@ -3,6 +3,7 @@ import { createAdminClient } from "@/shared/supabase/admin";
 import { authorizeRoutine } from "@/features/content/data/api-auth";
 import { getTagQueue } from "@/features/content/data/tags/tags";
 import { igMediaUrlLookup, supabaseTagsDb } from "@/features/content/data/tags/supabase-tags-db";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 // Next 14 still caches GET fetches here (the Supabase reads) without this; see wiring.test.ts.
@@ -25,6 +26,6 @@ export async function GET(req: Request) {
     return NextResponse.json(r.body, { status: r.status });
   } catch (e) {
     console.error("content tags queue failed", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: messageOf(e) }, { status: 500 });
   }
 }

@@ -175,7 +175,7 @@ export function briefIdeaPatch(b: BriefOut, test: Test, held: Control, oldHook: 
 /** Provenance is the moment's `manual` source, so this app-only schema extends the shared idea schema and the ingest contract stays as it is. */
 export const momentIdeaSchema = ingestIdeaSchema
   .omit({ source_ref: true, from_hook_backlog: true })
-  .extend({ source_id: z.string().uuid() });
+  .extend({ source_id: z.uuid() });
 export type MomentIdea = z.infer<typeof momentIdeaSchema>;
 
 export function momentIdea(b: BriefOut, test: Test, held: Control, sourceId: string, today: string): MomentIdea {

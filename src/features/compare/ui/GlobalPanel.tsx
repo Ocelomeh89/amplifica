@@ -4,6 +4,10 @@ import Card from "@/shared/ui/Card";
 import NumberField from "./NumberField";
 import { fromPct, toPct } from "@/features/compare/engine/present";
 import type { FilingStatus, GlobalInputs, Scenario } from "@/features/compare/engine/types";
+import { isOneOf } from "@/shared/guards";
+
+const FILING_STATUSES: readonly FilingStatus[] = ["single", "mfj", "mfs", "hoh"];
+const SCENARIOS: readonly Scenario[] = ["bear", "base", "bull"];
 
 const selectClass =
   "w-full border border-edge rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
@@ -79,7 +83,7 @@ export default function GlobalPanel({
             id="cmp-filing"
             className={selectClass}
             value={value.tax.filingStatus}
-            onChange={(e) => setTax({ filingStatus: e.target.value as FilingStatus })}
+            onChange={(e) => isOneOf(FILING_STATUSES, e.target.value) && setTax({ filingStatus: e.target.value })}
           >
             <option value="single">Single</option>
             <option value="mfj">Married filing jointly</option>
@@ -96,7 +100,7 @@ export default function GlobalPanel({
             id="cmp-scenario"
             className={selectClass}
             value={value.scenario}
-            onChange={(e) => set({ scenario: e.target.value as Scenario })}
+            onChange={(e) => isOneOf(SCENARIOS, e.target.value) && set({ scenario: e.target.value })}
           >
             <option value="bear">Bear</option>
             <option value="base">Base</option>

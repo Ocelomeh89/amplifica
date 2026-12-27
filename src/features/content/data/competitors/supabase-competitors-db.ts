@@ -1,7 +1,8 @@
 import type { Json } from "@/shared/supabase/database.types";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { DAY } from "../job";
 import { buildCreatorsPage, type CompetitorPostRow, type CompetitorsDb, type CreatorRow, type CreatorsPage } from "./competitors";
+import { fromJson } from "@/shared/guards";
 
 const CREATOR_COLUMNS = "id, username, status, last_pulled_at, last_pull_status";
 const RUN_COLUMNS = "id, apify_run_id, usernames, status, error, started_at, finished_at, cost_usd, items";

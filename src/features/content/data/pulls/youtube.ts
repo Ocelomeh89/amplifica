@@ -1,4 +1,6 @@
 import type { Pull, PulledComment, PulledPost } from "./types";
+import { messageOf } from "@/shared/guards";
+import { readJson } from "../db";
 
 // YouTube Data API v3 with an API key. Watch time and retention need the
 // OAuth Analytics API and are a roadmap item (spec "Out of scope").
@@ -58,17 +60,56 @@ export function mapVideo(v: YtVideo, threads: Thread[]): PulledPost {
   };
 }
 
+class HttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 async function get<T>(path: string, params: Record<string, string>, fetchImpl: typeof fetch): Promise<T> {
   const res = await fetchImpl(`${API}/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15000) });
-  if (!res.ok) {
-    const err = new Error(`youtube ${path}: HTTP ${res.status}`) as Error & { status: number };
-    err.status = res.status;
-    throw err;
-  }
-  return (await res.json()) as T;
+  if (!res.ok) throw new HttpError(`youtube ${path}: HTTP ${res.status}`, res.status);
+  return readJson<T>(res);
 }
 
 const MAX_VIDEOS = 100;
+
+type Uploads = { items: { contentDetails: { videoId: string } }[]; nextPageToken?: string };
+
+/** The ids in the channel's uploads playlist, newest first. */
+async function uploadIds(playlistId: string, key: string, fetchImpl: typeof fetch): Promise<string[]> {
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = { part: "contentDetails", playlistId, maxResults: "50", key, ...(pageToken ? { pageToken } : {}) };
+    const page = await get<Uploads>("playlistItems", params, fetchImpl).catch((e: unknown): Uploads => {
+      // A channel with no uploads yet has no uploads playlist: YouTube answers 404, not an empty list.
+      if (e instanceof HttpError && e.status === 404 && ids.length === 0) return { items: [] };
+      throw e;
+    });
+    ids.push(...page.items.map((i) => i.contentDetails.videoId));
+    pageToken = page.nextPageToken;
+  } while (pageToken && ids.length < MAX_VIDEOS);
+  return ids;
+}
+
+/** The channel's newest videos, or null when there is no such channel. */
+async function listVideos(env: YouTubeEnv, key: string, fetchImpl: typeof fetch): Promise<YtVideo[] | null> {
+  const ch = await get<{ items?: { id: string; contentDetails: { relatedPlaylists: { uploads: string } } }[] }>(
+    "channels",
+    { part: "contentDetails", key, ...(env.channelId ? { id: env.channelId } : { forHandle: env.handle }) },
+    fetchImpl
+  );
+  const uploads = ch.items?.[0]?.contentDetails.relatedPlaylists.uploads;
+  if (!uploads) return null;
+  const ids = await uploadIds(uploads, key, fetchImpl);
+  const videos: YtVideo[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const params = { part: "snippet,statistics,contentDetails", id: ids.slice(i, i + 50).join(","), key };
+    videos.push(...(await get<{ items: YtVideo[] }>("videos", params, fetchImpl)).items);
+  }
+  return videos;
+}
 
 export async function pullYouTube(env: YouTubeEnv, fetchImpl: typeof fetch = fetch): Promise<Pull> {
   if (!env.apiKey) {
@@ -77,46 +118,13 @@ export async function pullYouTube(env: YouTubeEnv, fetchImpl: typeof fetch = fet
   }
   const key = env.apiKey;
   const errors: string[] = [];
-  let videos: YtVideo[] = [];
+  let videos: YtVideo[] | null;
   try {
-    const ch = await get<{ items?: { id: string; contentDetails: { relatedPlaylists: { uploads: string } } }[] }>(
-      "channels",
-      { part: "contentDetails", key, ...(env.channelId ? { id: env.channelId } : { forHandle: env.handle }) },
-      fetchImpl
-    );
-    const uploads = ch.items?.[0]?.contentDetails.relatedPlaylists.uploads;
-    if (!uploads) return { posts: [], errors: ["youtube: channel not found"] };
-
-    const ids: string[] = [];
-    let pageToken: string | undefined;
-    while (ids.length < MAX_VIDEOS) {
-      let page: { items: { contentDetails: { videoId: string } }[]; nextPageToken?: string };
-      try {
-        page = await get(
-          "playlistItems",
-          { part: "contentDetails", playlistId: uploads, maxResults: "50", key, ...(pageToken ? { pageToken } : {}) },
-          fetchImpl
-        );
-      } catch (e) {
-        // A channel with no uploads yet has no uploads playlist: YouTube answers 404, not an empty list.
-        if ((e as { status?: number }).status === 404 && ids.length === 0) return { posts: [], errors: [] };
-        throw e;
-      }
-      ids.push(...page.items.map((i) => i.contentDetails.videoId));
-      pageToken = page.nextPageToken;
-      if (!pageToken) break;
-    }
-    for (let i = 0; i < ids.length; i += 50) {
-      const chunk = await get<{ items: YtVideo[] }>(
-        "videos",
-        { part: "snippet,statistics,contentDetails", id: ids.slice(i, i + 50).join(","), key },
-        fetchImpl
-      );
-      videos.push(...chunk.items);
-    }
+    videos = await listVideos(env, key, fetchImpl);
   } catch (e) {
-    return { posts: [], errors: [`youtube: listing failed: ${(e as Error).message}`] };
+    return { posts: [], errors: [`youtube: listing failed: ${messageOf(e)}`] };
   }
+  if (!videos) return { posts: [], errors: ["youtube: channel not found"] };
 
   const posts: PulledPost[] = [];
   for (const v of videos) {
@@ -130,7 +138,7 @@ export async function pullYouTube(env: YouTubeEnv, fetchImpl: typeof fetch = fet
       threads = r.items ?? [];
     } catch (e) {
       console.error(`youtube: comments for ${v.id} failed`, e);
-      errors.push(`youtube: comments ${v.id}: ${(e as Error).message}`);
+      errors.push(`youtube: comments ${v.id}: ${messageOf(e)}`);
     }
     posts.push(mapVideo(v, threads));
   }

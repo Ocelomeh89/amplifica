@@ -1,7 +1,7 @@
 import { TODAY_MIN_SECONDS } from "../today/today";
 import { advanceDiscovery, type DiscoveryDb, type DiscoveryReport, type OwnCount } from "./discovery";
 import type { ApifyClient } from "../pulls/apify";
-import { messageOf } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // The discovery step of the daily metrics cron, after the competitor step and before Today: collect
 // finished Apify runs and start the next one. No Claude call here: judging runs behind the endpoint,

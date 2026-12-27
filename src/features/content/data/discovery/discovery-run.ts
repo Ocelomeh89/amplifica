@@ -4,7 +4,7 @@ import { loadFollowerCount } from "../metrics/account-stats";
 import { JUDGE_SECONDS, advanceDiscovery, type DiscoveryReport } from "./discovery";
 import { apifyClientFromEnv } from "../pulls/apify";
 import { supabaseDiscoveryDb } from "./supabase-discovery-db";
-import { messageOf } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // One discovery call for the weekly routine and the Find creators now button. A plain module, not a
 // server-action file: every export of one is a callable endpoint, and this one takes a user id.

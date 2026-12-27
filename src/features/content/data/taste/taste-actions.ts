@@ -5,6 +5,7 @@ import { requireContentOwner } from "../owner";
 import { supabaseTasteDb } from "./supabase-taste-db";
 import { addManualRule, approveRule, rejectRule, setRuleOn } from "./taste";
 import { startProposalInBackground } from "./taste-run";
+import { str } from "@/shared/forms";
 
 // The Taste page. Each action opens with the owner gate and validates its input. Rule
 // changes go through the user's own client, so RLS applies on top of the adapter's filter.
@@ -48,7 +49,7 @@ export async function setRuleOnAction(formData: FormData): Promise<TasteActionRe
 
 export async function addRuleAction(formData: FormData): Promise<TasteActionResult> {
   const { supabase, user } = await requireContentOwner();
-  const r = await addManualRule(supabaseTasteDb(supabase, user.id), String(formData.get("rule") ?? ""));
+  const r = await addManualRule(supabaseTasteDb(supabase, user.id), str(formData, "rule"));
   revalidateContent();
   return r;
 }

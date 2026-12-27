@@ -1,5 +1,6 @@
 import { COMPETITOR_RESULTS_LIMIT, COMPETITOR_WEEKLY_CAP_USD } from "@/features/content/engine/competitors";
 import { DEFAULT_COMPOSIO_USER_ID, composioExecute } from "./instagram";
+import { fieldOf, fromJson } from "@/shared/guards";
 
 // The weekly competitor pull, through Composio's Apify toolkit. Recorded with
 // `composio execute <slug> --get-schema` on 2026-11-01: APIFY_RUN_ACTOR starts a run
@@ -22,7 +23,7 @@ export interface ApifyClient {
 }
 
 /** APIFY_RUN_ACTOR arguments: the actor's input in `body`, the cap on the run itself. */
-export function apifyInput(a: { usernames: string[]; newerThanDays: number }): Record<string, unknown> {
+export function apifyInput(a: { usernames: string[]; newerThanDays: number }): Parameters<ApifyClient["startActor"]>[0] {
   return {
     actorId: APIFY_ACTOR,
     maxTotalChargeUsd: COMPETITOR_WEEKLY_CAP_USD,
@@ -38,9 +39,9 @@ export function apifyInput(a: { usernames: string[]; newerThanDays: number }): R
 
 type Run = { id?: string; status?: string; defaultDatasetId?: string; usageTotalUsd?: number; statusMessage?: string };
 /** Composio sometimes nests the API's `data` envelope inside its own. */
-const unwrap = <T,>(raw: unknown): T => {
-  const r = raw as { data?: unknown };
-  return (r && typeof r === "object" && "data" in r && r.data !== undefined ? r.data : raw) as T;
+const unwrap = (raw: unknown): unknown => {
+  const data = fieldOf(raw, "data");
+  return data === undefined ? raw : data;
 };
 
 const FAILED = new Set(["FAILED", "ABORTED", "TIMED-OUT"]);
@@ -50,7 +51,7 @@ export function apifyClientFromEnv(env: NodeJS.ProcessEnv, fetchImpl: typeof fet
   const connectionId = env.COMPOSIO_APIFY_CONNECTION_ID;
   if (!apiKey || !connectionId) throw new Error("COMPOSIO_API_KEY and COMPOSIO_APIFY_CONNECTION_ID must be set to pull competitor posts.");
   const auth = { apiKey, connectionId, userId: env.COMPOSIO_APIFY_USER_ID || env.COMPOSIO_USER_ID || DEFAULT_COMPOSIO_USER_ID };
-  const exec = <T,>(slug: string, args: Record<string, unknown>) => composioExecute<unknown>(slug, args, auth, fetchImpl).then((d) => unwrap<T>(d));
+  const exec = <T,>(slug: string, args: Record<string, unknown>) => composioExecute<unknown>(slug, args, auth, fetchImpl).then((d) => fromJson<T>(unwrap(d)));
 
   return {
     async startActor(a) {
@@ -59,8 +60,7 @@ export function apifyClientFromEnv(env: NodeJS.ProcessEnv, fetchImpl: typeof fet
       return { runId: run.id };
     },
     async startRun(a) {
-      const { actorId, body, maxTotalChargeUsd } = apifyInput(a) as { actorId: string; body: Record<string, unknown>; maxTotalChargeUsd: number };
-      return this.startActor({ actorId, body, maxTotalChargeUsd });
+      return this.startActor(apifyInput(a));
     },
     async getRun(runId) {
       const run = await exec<Run>("APIFY_ACTOR_RUN_GET", { runId });

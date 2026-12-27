@@ -22,6 +22,7 @@ import { reviveFields } from "@/features/content/engine/unused";
 import { nextRank, ranksAfterMove, visibleQueue } from "@/features/content/engine/queue";
 import { externalIdFromUrl, platformFromUrl } from "@/features/content/engine/posts";
 import { FORMATS, type Format } from "@/features/content/engine/types";
+import { isOneOf } from "@/shared/guards";
 
 // Every action: owner gate, a query scoped to the user, revalidate the whole
 // /content tree. Writes carry .eq("user_id", user.id) on top of RLS.
@@ -67,7 +68,7 @@ export async function likeIdea(formData: FormData) {
     .from("content_ideas")
     .update({
       status: "queued",
-      queue_rank: nextRank((queued ?? []).map((q) => q.queue_rank)),
+      queue_rank: nextRank(queued.map((q) => q.queue_rank)),
       feedback_at: new Date().toISOString(),
       feedback_reason: null,
     })
@@ -124,8 +125,8 @@ export async function moveIdea(formData: FormData) {
   const { supabase, user } = await requireContentOwner();
   const id = str(formData, "id");
   const direction = str(formData, "direction") === "up" ? "up" : "down";
-  const format = str(formData, "format") as Format;
-  if (!id || !FORMATS.includes(format)) return;
+  const format = str(formData, "format");
+  if (!id || !isOneOf(FORMATS, format)) return;
 
   const { data: ordered } = await supabase
     .from("content_ideas")
@@ -178,7 +179,7 @@ async function recordPost(supabase: Client, userId: string, idea: PostedIdea, { 
   }
   // A hook type the tagging routine set, or Miguel corrected, is what the post did;
   // the idea's is only what it planned. The plan stays readable through idea_id.
-  const keepHookType = existing.tagged_at !== null || (existing.tag_locks ?? []).includes("hook_type");
+  const keepHookType = existing.tagged_at !== null || existing.tag_locks.includes("hook_type");
   return (await supabase.from("content_posts").update(keepHookType ? link : { ...link, hook_type }).eq("id", existing.id).eq("user_id", userId)).error;
 }
 

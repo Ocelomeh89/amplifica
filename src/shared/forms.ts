@@ -21,6 +21,7 @@
 
 /** A text field, defaulting to the empty string. Callers add `.trim()`. */
 export function str(fd: FormData, key: string, fallback = ""): string {
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a file sent as text reads "[object File]", which no caller accepts
   return String(fd.get(key) ?? fallback);
 }
 

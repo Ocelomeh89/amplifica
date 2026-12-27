@@ -52,6 +52,9 @@ export function isPrivateIp(ip: string): boolean {
 
 export type UrlResult = { ok: true; url: string } | { ok: false; error: string };
 
+const isPrivateHost = (host: string): boolean =>
+  host === "localhost" || [".localhost", ".local", ".internal"].some((end) => host.endsWith(end)) || isPrivateIp(host.replace(/^\[|\]$/g, ""));
+
 /** One canonical form per page, or the reason it can't be read. */
 export function normalizeUrl(input: string): UrlResult {
   const raw = input.trim();
@@ -67,13 +70,7 @@ export function normalizeUrl(input: string): UrlResult {
   }
   if (u.username || u.password) return { ok: false, error: "Links with a login in them are not accepted." };
   const host = u.hostname.toLowerCase().replace(/\.+$/, "");
-  const bare = host.replace(/^\[|\]$/g, "");
-  if (
-    host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-    host.endsWith(".internal") || isPrivateIp(bare)
-  ) {
-    return { ok: false, error: "That address is private and can't be read." };
-  }
+  if (isPrivateHost(host)) return { ok: false, error: "That address is private and can't be read." };
   u.hash = "";
   for (const key of Array.from(u.searchParams.keys())) {
     if (TRACKING_PARAM.test(key)) u.searchParams.delete(key);

@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
-  const type = url.searchParams.get("type") as EmailOtpType | null;
+  const type: EmailOtpType | null = url.searchParams.get("type");
   // Only allow relative in-app redirects (e.g. /reset-password); default to dashboard.
   const next = safeNextPath(url.searchParams.get("next")) ?? "/dashboard";
 

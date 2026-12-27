@@ -15,7 +15,7 @@ import { supabaseDiscoveryDb } from "./supabase-discovery-db";
 
 export type DiscoveryActionResult = { error: string | null };
 
-const idSchema = z.object({ id: z.string().uuid() });
+const idSchema = z.object({ id: z.uuid() });
 const declineSchema = idSchema.extend({ reason: z.string() });
 
 export async function addSuggestedAction(formData: FormData): Promise<DiscoveryActionResult> {

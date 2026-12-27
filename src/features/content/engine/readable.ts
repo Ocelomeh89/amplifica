@@ -10,7 +10,7 @@ export function extractReadable(html: string, url: string): { title: string; tex
   try {
     const doc = dom.window.document;
     const article = new Readability(doc).parse();
-    const raw = article?.textContent ?? doc.body?.textContent ?? "";
+    const raw = article?.textContent ?? doc.body.textContent;
     const text = raw.replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
     const title = (article?.title || doc.title || "").trim();
     return { title, text };

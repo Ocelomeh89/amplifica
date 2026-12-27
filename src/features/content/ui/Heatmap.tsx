@@ -26,7 +26,8 @@ export default function Heatmap({ cells }: { cells: TimeCell[] }) {
           <div key={label} className="contents" role="row">
             <div className="text-sub pr-1">{label}</div>
             {Array.from({ length: 24 }, (_, hour) => {
-              const c = cells.find((x) => x.weekday === weekday && x.hour === hour)!;
+              const c = cells.find((x) => x.weekday === weekday && x.hour === hour);
+              if (!c) return null;
               const title = `${label} ${hh(hour)} · ${c.count} ${c.count === 1 ? "post" : "posts"}${c.score != null ? ` · ${c.score.toFixed(2)}× reach` : ""} · ${c.tier}`;
               return (
                 <div

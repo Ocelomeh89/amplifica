@@ -58,7 +58,7 @@ const isTagName = (k: string): k is PostTagName => (POST_TAG_NAMES as readonly s
 export function pickLocked(values: Partial<PostTags>, locks: string[]): Partial<PostTags> {
   const out: Record<string, unknown> = {};
   for (const k of locks) if (isTagName(k) && values[k] !== undefined) out[k] = values[k];
-  return out as Partial<PostTags>;
+  return out;
 }
 
 export async function getTagQueue(db: TagsDb, lookup: MediaUrlLookup, rawLimit: string | null, now: Date): Promise<Result> {
@@ -115,11 +115,11 @@ async function storePostTags(db: TagsDb, topics: Topic[], post: SentPost, first:
   const { id, tag_confidence, topic: _topic, topic_label: _label, ...sent } = post;
   if (!first) return { id, error: "not_found" };
   const choice = await chooseTopic(db, topics, post, first);
-  const fields = Object.entries({ ...sent, ...(choice && "slug" in choice && { topic: choice.slug }) }).filter(([, v]) => v !== undefined);
+  const fields = Object.entries({ ...sent, ...(choice && "slug" in choice && { topic: choice.slug }) });
   const names = fields.map(([k]) => k);
   const result = await writeUnchanged(db, id, first, ({ tag_locks, tag_confidence: before }) => {
     const isOpen = ([k]: [string, unknown]) => !tag_locks.includes(k) && (k !== "topic" || names.includes("topic"));
-    const confidence = Object.entries(tag_confidence ?? {}).filter((entry): entry is [string, number] => entry[1] !== undefined && isOpen(entry));
+    const confidence = Object.entries(tag_confidence ?? {}).filter(isOpen);
     return { ...Object.fromEntries(fields.filter(isOpen)), tag_confidence: { ...before, ...Object.fromEntries(confidence) }, tagged_at: now.toISOString() };
   });
   if ("error" in result) return { id, error: result.error };

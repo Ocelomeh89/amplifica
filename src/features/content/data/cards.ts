@@ -2,7 +2,8 @@ import { chicagoDayStart, chicagoIsoDate } from "@/features/content/engine/best-
 import { EMPTY_FOCUS, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
 import { STALE_PENDING_MINUTES } from "@/features/content/engine/recreate";
 import type { Topic } from "./topics";
-import { MINUTE, messageOf } from "./job";
+import { MINUTE } from "./job";
+import { messageOf } from "@/shared/guards";
 
 // The life of a card, shared by Sharpen and Recreate: a pending row, a background job that writes three options or an
 // error, and one atomic pick. Each slice supplies its table and what is particular to it.

@@ -1,9 +1,9 @@
 import type { PostScore } from "./baseline";
 import { topicLabel } from "./brand";
 import { TAG_LABELS } from "./tags";
-import type { Evidence, ValueCount } from "./experiments";
-import { outcomeOf } from "./experiments";
+import { countedOutcome, outcomeOf, withShare, type Evidence, type ValueCount } from "./experiments";
 import { isEligible, type WinnerPost } from "./winners";
+import { mapKeys } from "@/shared/guards";
 
 // The weekly review's two lists, as pure math. A hook type or a topic is double-down when it keeps winning and
 // skip when it keeps losing, judged on Miguel's eligible Instagram Reels in the 90-day window. Nothing here
@@ -46,24 +46,17 @@ export function focusCounts(
   };
   const since = windowStart.getTime();
   for (const p of posts) {
-    if (p.media_type !== "reel" || p.tagged_at === null || new Date(p.posted_at).getTime() < since) continue;
-    const s = scores.get(p.id);
-    if (!s || !isEligible(s.multiplier)) continue;
-    const outcome = outcomeOf(s.status);
+    const outcome = countedOutcome(p, scores, since);
     if (!outcome) continue;
     add("hook_type", p.hook_type, outcome);
-    add("topic", p.topic ?? "", outcome);
+    add("topic", p.topic, outcome);
   }
   for (const x of extra) {
     if (x.variable !== "hook_type" && x.variable !== "topic") continue;
     if (new Date(x.at).getTime() < since) continue;
     add(x.variable, x.value, x.outcome);
   }
-  const out = {} as Record<FocusDimension, ValueCount[]>;
-  for (const d of FOCUS_DIMENSIONS) {
-    out[d] = [...rows[d].values()].map((r) => ({ ...r, share: r.total === 0 ? 0 : r.won / r.total }));
-  }
-  return out;
+  return mapKeys(FOCUS_DIMENSIONS, (d) => [...rows[d].values()].map(withShare));
 }
 
 /**
@@ -127,7 +120,7 @@ export function isSkipped(focus: ActiveFocus, item: Tagged): boolean {
 export function focusTier(focus: ActiveFocus, item: Tagged): 0 | 1 | 2 {
   const hook = item.hook_type !== "" && focus.doubleDown.hook_type.includes(item.hook_type);
   const topic = item.topic !== "" && focus.doubleDown.topic.includes(item.topic);
-  return ((hook ? 1 : 0) + (topic ? 1 : 0)) as 0 | 1 | 2;
+  return hook && topic ? 2 : hook || topic ? 1 : 0;
 }
 
 /** For Today: drops skipped ideas, then puts ideas with a double-down topic first. The given order holds inside each group. */

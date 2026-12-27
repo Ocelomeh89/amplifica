@@ -7,11 +7,11 @@ import type { FocusRow } from "@/features/content/data/review/focus";
 import type { GateFailedRow } from "@/features/content/data/queries";
 import type { TestSection } from "@/features/content/data/review/review-sections";
 import type { Topic } from "@/features/content/data/topics";
-import { fromJson } from "@/features/content/data/db";
 import BuildNowButton from "./BuildNowButton";
 import GateFailedList from "./GateFailedList";
 import { DoubleDownList, SkipList } from "./ReviewLists";
 import Card from "@/shared/ui/Card";
+import { fromJson } from "@/shared/guards";
 
 const shortDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

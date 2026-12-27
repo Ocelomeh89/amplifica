@@ -27,8 +27,7 @@ export async function buildNowAction(): Promise<ReviewActionResult> {
   try {
     const r = await buildReview(supabaseReviewDb(createAdminClient(), user.id), caller, { now: new Date() });
     if (r.status !== 200) {
-      const code = (r.body as { error?: string }).error;
-      return { error: code === "week_not_finished" ? "Last week is not finished yet." : "Couldn't build the review. Try again." };
+      return { error: r.body.error === "week_not_finished" ? "Last week is not finished yet." : "Couldn't build the review. Try again." };
     }
     revalidatePath("/content", "layout");
     return { error: null, message: "Review built." };
@@ -37,7 +36,7 @@ export async function buildNowAction(): Promise<ReviewActionResult> {
   }
 }
 
-const idSchema = z.object({ id: z.string().uuid() });
+const idSchema = z.object({ id: z.uuid() });
 
 /** Ends a running skip at once: the value is allowed back and protected from being skipped again for 90 days. */
 export async function bringBackAction(formData: FormData): Promise<ReviewActionResult> {

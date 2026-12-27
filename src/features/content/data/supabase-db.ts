@@ -2,13 +2,14 @@ import "server-only";
 
 import { FORMATS, type Format } from "@/features/content/engine/types";
 import type { ContextDb } from "./context";
-import { fromJson, queries, toJson, type Client } from "./db";
+import { queries, toJson, type Client } from "./db";
 import type { FoundDeps } from "./found/found";
 import type { QueueDb } from "./found/found-queue";
 import type { IngestDb } from "./ingest";
 import type { MetricsDb } from "./metrics/metrics";
 import { loadFocus } from "./shared-reads";
 import { loadTopics } from "./topics";
+import { fromJson, mapKeys } from "@/shared/guards";
 
 const SOURCE_KEY = { onConflict: "user_id,kind,external_id", ignoreDuplicates: true };
 const KNOWN_LIMIT = 500;
@@ -73,7 +74,7 @@ export function supabaseContextDb(client: Client, userId: string): ContextDb {
     async queueDepth() {
       const queued = await queries("queue").rows("depth", ideas().select("format").eq("user_id", userId).eq("status", "queued"));
       const depthOf = (f: Format) => queued.filter((i) => i.format === f).length;
-      return Object.fromEntries(FORMATS.map((f) => [f, depthOf(f)])) as Record<Format, number>;
+      return mapKeys(FORMATS, depthOf);
     },
     // every status: a passed idea must not come back as new.
     ideaTitlesSince: async (iso) => (await queries("idea").rows("titles", ideas().select("title").eq("user_id", userId).gte("created_at", iso))).map((i) => i.title),

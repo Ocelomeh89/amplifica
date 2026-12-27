@@ -1,5 +1,6 @@
 import { voicePostSchema, voiceStale, type VoicePost, type VoiceRow } from "@/features/content/engine/voice";
 import type { Result } from "./drafts";
+import { fieldOf } from "@/shared/guards";
 
 // /content-voice's read and write path. built_from is stored as
 // { files, previous_profile_md }: the file list the skill compares against the
@@ -17,12 +18,12 @@ export interface VoiceDb {
 }
 
 export function filesOf(builtFrom: unknown): unknown[] {
-  const files = (builtFrom as { files?: unknown } | null)?.files;
+  const files = fieldOf(builtFrom, "files");
   return Array.isArray(files) ? files : [];
 }
 
 function previousOf(builtFrom: unknown): string {
-  const prev = (builtFrom as { previous_profile_md?: unknown } | null)?.previous_profile_md;
+  const prev = fieldOf(builtFrom, "previous_profile_md");
   return typeof prev === "string" ? prev : "";
 }
 

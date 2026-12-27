@@ -3,6 +3,7 @@ import { createAdminClient } from "@/shared/supabase/admin";
 import { authorizeRoutine } from "@/features/content/data/api-auth";
 import { storeTags } from "@/features/content/data/tags/tags";
 import { supabaseTagsDb } from "@/features/content/data/tags/supabase-tags-db";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,6 @@ export async function POST(req: Request) {
     return NextResponse.json(r.body, { status: r.status });
   } catch (e) {
     console.error("content tags post failed", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: messageOf(e) }, { status: 500 });
   }
 }

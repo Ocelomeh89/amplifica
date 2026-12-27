@@ -1,11 +1,12 @@
 import type { Json } from "@/shared/supabase/database.types";
 import { refreshClickUpTask } from "../clickup";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { loadTopics } from "../topics";
 import { gateRecord, type GateOutcome } from "./brand-gate";
 import type { BackfillDb } from "./gate-backfill";
 import type { DigestBatch, DigestDb } from "./gate-digest";
 import { MAX_GATE_ATTEMPTS, ideaPatchFrom, type GateDb, type GatingIdea } from "./gate-sweep";
+import { fromJson } from "@/shared/guards";
 
 const GATING_COLUMNS = "id, format, title, hook, belief_attacked, value_to_listener, why_it_stops, outline, gate_attempts";
 

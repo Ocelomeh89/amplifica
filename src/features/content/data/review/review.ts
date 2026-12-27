@@ -49,7 +49,8 @@ export interface ReviewDb {
   save(row: { week_start: string; narrative_md: string; double_down: FocusEntry[]; stop: FocusEntry[]; review: ReviewData; built_at: string }): Promise<void>;
 }
 
-type Result = { status: number; body: unknown };
+type Built = { ok: true; week_start: string; url: string; line: ReviewData["line"]; double_down: number; skip: number; untagged: number; why: string };
+export type BuildResult = { status: 200; body: Built } | { status: 400; body: { error: string } };
 const WHY_TOKENS = 3000;
 const FOLLOWER_LOOKBACK_DAYS = 14 * 7 + 3;
 
@@ -105,7 +106,7 @@ async function explain(db: ReviewDb, caller: ToolCaller | null, sections: Pick<R
   }
 }
 
-export async function buildReview(db: ReviewDb, caller: ToolCaller | null, a: { weekStart?: string; now: Date }): Promise<Result> {
+export async function buildReview(db: ReviewDb, caller: ToolCaller | null, a: { weekStart?: string; now: Date }): Promise<BuildResult> {
   const weekStart = a.weekStart ?? reviewWeekFor(a.now);
   if (!isWeekStart(weekStart)) return { status: 400, body: { error: "week_start must be a Monday" } };
   const asOf = asOfFor(weekStart);

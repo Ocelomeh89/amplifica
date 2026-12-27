@@ -11,7 +11,7 @@ import { supabaseCompetitorsDb } from "./supabase-competitors-db";
 
 export type CreatorActionResult = { error: string | null };
 
-const idSchema = z.object({ id: z.string().uuid() });
+const idSchema = z.object({ id: z.uuid() });
 
 export async function addCreatorAction(formData: FormData): Promise<CreatorActionResult> {
   const { supabase, user } = await requireContentOwner();

@@ -2,6 +2,7 @@ import type { ContentSource } from "@/shared/supabase/database.types";
 import { requestMining } from "@/features/content/data/actions";
 import Card from "@/shared/ui/Card";
 import { fmtDate, fmtDateTime } from "@/shared/format";
+import { fromJson } from "@/shared/guards";
 
 type Meta = { has_highlights?: boolean; duration_s?: number };
 
@@ -19,7 +20,7 @@ export default function PlaudSection({ sources, lastSweep }: { sources: ContentS
       ) : (
         <ul className="text-sm space-y-1">
           {sources.map((s) => {
-            const meta = (s.meta ?? {}) as Meta;
+            const meta = fromJson<Meta | null>(s.meta) ?? {};
             const mins = meta.duration_s ? Math.round(meta.duration_s / 60) : null;
             const canRequest = s.status !== "mined" && s.status !== "denied" && !s.requested_at;
             return (

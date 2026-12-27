@@ -16,7 +16,8 @@ import {
 } from "@/features/content/engine/taste";
 import type { ToolCaller } from "../claude";
 import { chicagoDayStart } from "@/features/content/engine/best-times";
-import { MINUTE, messageOf } from "../job";
+import { MINUTE } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // The taste loop, behind an interface so every branch is testable without a database:
 // notes go in, proposals turn them into rules, and nothing reaches a prompt until Miguel
@@ -101,7 +102,10 @@ export async function runProposal(db: TasteDb, caller: ToolCaller, id: string, n
   };
   try {
     const notes = await db.unusedNotes();
-    if (notes.length === 0) return await fail("No new notes to learn from yet.");
+    if (notes.length === 0) {
+      await fail("No new notes to learn from yet.");
+      return;
+    }
     const rules = await db.rules();
     const raw = await caller.call({
       system: proposalSystemPrompt(),
@@ -110,7 +114,10 @@ export async function runProposal(db: TasteDb, caller: ToolCaller, id: string, n
       maxTokens: 3000,
     });
     const parsed = proposalOutputSchema.safeParse(raw);
-    if (!parsed.success) return await fail(parsed.error.issues.map((i) => i.message).join(" "));
+    if (!parsed.success) {
+      await fail(parsed.error.issues.map((i) => i.message).join(" "));
+      return;
+    }
     const noteIds = notes.map((n) => n.id);
     await db.applyProposal(id, mergeProposal(parsed.data, rules, noteIds), noteIds, now.toISOString());
     await db.finishProposal(id, { status: "ready" });

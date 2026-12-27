@@ -13,7 +13,7 @@ export function chicagoWeekdayHour(iso: string): { weekday: number; hour: number
   const parts = fmt.formatToParts(new Date(iso));
   const wd = parts.find((p) => p.type === "weekday")?.value ?? "Mon";
   const hr = Number(parts.find((p) => p.type === "hour")?.value ?? "0") % 24;
-  const weekday = WEEKDAYS.indexOf(wd as (typeof WEEKDAYS)[number]);
+  const weekday = WEEKDAYS.findIndex((day) => day === wd);
   return { weekday: weekday < 0 ? 0 : weekday, hour: hr };
 }
 
@@ -68,10 +68,10 @@ const TIER_WEIGHT: Record<Tier, number> = { usable: 3, thin: 2, "one data point"
 /** The strongest cells first: more evidence beats a higher score on less. Deterministic. */
 export function topCells(cells: TimeCell[], n: number): TimeCell[] {
   return cells
-    .filter((c) => c.score != null)
+    .filter((c): c is TimeCell & { score: number } => c.score != null)
     .sort(
       (a, b) =>
-        TIER_WEIGHT[b.tier] - TIER_WEIGHT[a.tier] || b.score! - a.score! || a.weekday - b.weekday || a.hour - b.hour
+        TIER_WEIGHT[b.tier] - TIER_WEIGHT[a.tier] || b.score - a.score || a.weekday - b.weekday || a.hour - b.hour
     )
     .slice(0, n);
 }

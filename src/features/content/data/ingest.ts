@@ -58,8 +58,9 @@ export async function ingestPayload(
   const chainIds = new Map<string, string>();
   const chainIdFor = (key: string | undefined) => {
     if (!key) return null;
-    if (!chainIds.has(key)) chainIds.set(key, newId());
-    return chainIds.get(key)!;
+    const id = chainIds.get(key) ?? newId();
+    chainIds.set(key, id);
+    return id;
   };
 
   const ideaRows: ContentIdeaInsert[] = payload.ideas.map((i) => {

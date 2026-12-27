@@ -12,15 +12,16 @@ export interface FundCheckLine {
 export function fundCheckLines(r: FundCheckResult, { showAmounts = true }: { showAmounts?: boolean } = {}): FundCheckLine[] {
   if (r.months.length === 0) return [];
   const lines: FundCheckLine[] = [];
+  const end = r.endMonth ? fmtMonth(r.endMonth) : "";
   if (r.status === "short-now") lines.push({ tone: "red", text: "Can't cover this month." });
   else if (r.status === "runs-out" && r.runOutMonth)
     lines.push({ tone: "amber", text: `Runs out of liquid money in ${fmtMonth(r.runOutMonth)}.` });
   else if (!showAmounts)
-    lines.push({ tone: "quiet", text: `Covers every payment through ${fmtMonth(r.endMonth as string)}.` });
+    lines.push({ tone: "quiet", text: `Covers every payment through ${end}.` });
   else
     lines.push({
       tone: "quiet",
-      text: `Liquid fund today ${fmtUSD0(r.liquidToday)}; at the end of the schedules (${fmtMonth(r.endMonth as string)}) ${fmtUSD0(r.liquidAtEnd)}.`,
+      text: `Liquid fund today ${fmtUSD0(r.liquidToday)}; at the end of the schedules (${end}) ${fmtUSD0(r.liquidAtEnd)}.`,
     });
   if (r.unallocatedCount > 0) {
     const n = r.unallocatedCount;

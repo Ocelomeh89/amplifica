@@ -7,4 +7,4 @@ import { z } from "zod";
 export const revalidateContent = () => revalidatePath("/content", "layout");
 
 /** A row id from a form, or null when it is missing or not a UUID. */
-export const formId = (formData: FormData, name = "id"): string | null => z.string().uuid().safeParse(formData.get(name)).data ?? null;
+export const formId = (formData: FormData, name = "id"): string | null => z.uuid().safeParse(formData.get(name)).data ?? null;

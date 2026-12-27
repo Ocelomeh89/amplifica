@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/shared/supabase/admin";
 import { chicagoIsoDate } from "@/features/content/engine/best-times";
 import { queries, type Client } from "../db";
-import { messageOf } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // The account's follower count, one reading a day, stored by the metrics cron. Instagram reports no follows
 // per Reel, so the weekly review's follows tile is the change between two of these readings.

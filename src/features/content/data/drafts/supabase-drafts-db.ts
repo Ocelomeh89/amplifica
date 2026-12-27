@@ -1,10 +1,11 @@
 import type { Json } from "@/shared/supabase/database.types";
 import { UNPOSTED_DAYS } from "@/features/content/engine/unused";
-import { fromJson, queries, toJson, type Client } from "../db";
+import { queries, toJson, type Client } from "../db";
 import { gateRecord } from "../gate/brand-gate";
 import { DAY } from "../job";
 import { DraftStoreError, type DraftIdea, type DraftsDb } from "./drafts";
 import type { VoiceDb } from "./voice";
+import { fromJson } from "@/shared/guards";
 
 const IDEA_COLUMNS =
   "id, format, title, hook, hook_alt, belief_attacked, value_to_listener, why_it_stops, outline, quote, quote_ref, pillar, hook_type, status, gate";

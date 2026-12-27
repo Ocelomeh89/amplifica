@@ -58,6 +58,6 @@ ${brandBrief()}
 
 Templates by format:
 
-${(Object.keys(FORMAT_TEMPLATES) as Format[]).map((f) => FORMAT_TEMPLATES[f]).join("\n\n")}
+${Object.values(FORMAT_TEMPLATES).join("\n\n")}
 
 Return only the draft in the template's format. No commentary.`;

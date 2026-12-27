@@ -3,6 +3,7 @@ import type { NormalizedPost } from "./normalize";
 import { CTA_TYPES, HOOK_TYPES, LOW_CONFIDENCE, MESSAGES, ONSCREEN_TEXT, POST_STYLES, TAG_LABELS, type PostTags } from "./tags";
 import { isEligible, type WinnerPost } from "./winners";
 import type { ExtraOutcome } from "./focus";
+import { isOneOf, mapKeys } from "@/shared/guards";
 
 // Today: daily briefs as one-variable tests. Pure logic for the evidence counts,
 // control recipe, picker, reason and verdict lives here; nothing in this file
@@ -38,21 +39,17 @@ export function outcomeOf(status: Status | null): Outcome | null {
   return null;
 }
 
-const FACE = [true, false] as const;
+const coverKey = (face: boolean, text: boolean, number: boolean): string =>
+  [face && "face", text && "text", number && "number"].filter((part) => part !== false).join("+") || "none";
+
+const YES_NO = [true, false];
+const SOME_COVER = YES_NO.flatMap((face) => YES_NO.flatMap((text) => YES_NO.map((number) => coverKey(face, text, number)))).filter((v) => v !== "none");
 /** The eight cover combinations, face first, none last. */
-export const COVER_VALUES: readonly string[] = (() => {
-  const out: string[] = [];
-  for (const face of FACE) for (const text of FACE) for (const number of FACE) {
-    const parts = [face && "face", text && "text", number && "number"].filter(Boolean) as string[];
-    if (parts.length > 0) out.push(parts.join("+"));
-  }
-  return [...out.sort((a, b) => a.split("+").length - b.split("+").length || a.localeCompare(b)), "none"];
-})();
+export const COVER_VALUES: readonly string[] = [...SOME_COVER.sort((a, b) => a.split("+").length - b.split("+").length || a.localeCompare(b)), "none"];
 
 export function coverValue(t: Pick<PostTags, "cover_face" | "cover_text" | "cover_number">): string | null {
   if (t.cover_face === null || t.cover_text === null || t.cover_number === null) return null;
-  const parts = [t.cover_face && "face", t.cover_text && "text", t.cover_number && "number"].filter(Boolean) as string[];
-  return parts.length === 0 ? "none" : parts.join("+");
+  return coverKey(t.cover_face, t.cover_text, t.cover_number);
 }
 
 export type Counted = Exclude<Variable, "topic">;
@@ -107,37 +104,36 @@ function tagOf(p: EvidencePost, variable: Counted): string | null {
   return v === "" ? null : v;
 }
 
-/** Wins, losses and flats per value, over tagged Reels in the window whose views have settled enough to rank. */
+/** What a post counts as in the evidence: null unless it is a tagged Reel in the window whose views have settled enough to rank. */
+export function countedOutcome(p: WinnerPost, scores: Map<string, PostScore>, since: number): Outcome | null {
+  if (p.media_type !== "reel" || p.tagged_at === null || new Date(p.posted_at).getTime() < since) return null;
+  const s = scores.get(p.id);
+  return s && isEligible(s.multiplier) ? outcomeOf(s.status) : null;
+}
+
+export const withShare = (r: ValueCount): ValueCount => ({ ...r, share: r.total === 0 ? 0 : r.won / r.total });
+
+/** Wins, losses and flats per value, over the counted Reels. */
 export function evidenceCounts(posts: EvidencePost[], scores: Map<string, PostScore>, windowStart: Date, extra: ExtraOutcome[] = []): Evidence {
-  const ev = Object.fromEntries(
-    COUNTED.map((v) => [v, valuesOf(v).map((value) => ({ value, won: 0, lost: 0, flat: 0, total: 0, share: 0 }))])
-  ) as Evidence;
+  const ev: Evidence = mapKeys(COUNTED, (v) => valuesOf(v).map((value) => ({ value, won: 0, lost: 0, flat: 0, total: 0, share: 0 })));
+  const add = (variable: Counted, value: string | null, outcome: Outcome) => {
+    const row = ev[variable].find((r) => r.value === value);
+    if (!row) return;
+    row[outcome] += 1;
+    row.total += 1;
+  };
   const since = windowStart.getTime();
   for (const p of posts) {
-    if (p.media_type !== "reel" || p.tagged_at === null || new Date(p.posted_at).getTime() < since) continue;
-    const s = scores.get(p.id);
-    if (!s || !isEligible(s.multiplier)) continue;
-    const outcome = outcomeOf(s.status);
-    if (!outcome) continue;
-    for (const variable of COUNTED) {
-      const tag = tagOf(p, variable);
-      const row = tag === null ? undefined : ev[variable].find((r) => r.value === tag);
-      if (!row) continue;
-      row[outcome] += 1;
-      row.total += 1;
-    }
+    const outcome = countedOutcome(p, scores, since);
+    if (outcome) for (const variable of COUNTED) add(variable, tagOf(p, variable), outcome);
   }
   // A result that did not come from a normal post (a Trial Reel test) counts for its variable's row when it has one.
   // A topic extra has no row here: Evidence has no topic rows, and focusCounts counts those.
   for (const x of extra) {
-    if (new Date(x.at).getTime() < since || !(COUNTED as readonly string[]).includes(x.variable)) continue;
-    const row = ev[x.variable as Counted].find((r) => r.value === x.value);
-    if (!row) continue;
-    row[x.outcome] += 1;
-    row.total += 1;
+    if (new Date(x.at).getTime() < since || !isOneOf(COUNTED, x.variable)) continue;
+    add(x.variable, x.value, x.outcome);
   }
-  for (const variable of COUNTED) for (const r of ev[variable]) r.share = r.total === 0 ? 0 : r.won / r.total;
-  return ev;
+  return mapKeys(COUNTED, (v) => ev[v].map(withShare));
 }
 
 /** Best win share among values with enough posts (ties to the larger count); else the most used; else the first listed. */
@@ -152,7 +148,7 @@ function bestValue(rows: ValueCount[]): string {
 export type HeldControl = Record<HeldStill, string>;
 export type Control = HeldControl;
 export function controlRecipe(ev: Evidence): Control {
-  return Object.fromEntries(HELD_STILL.map((v) => [v, bestValue(ev[v])])) as Control;
+  return mapKeys(HELD_STILL, (v) => bestValue(ev[v]));
 }
 
 export type Test = { variable: Variable; value: string; control: string };
@@ -166,11 +162,12 @@ export function candidateTests(ev: Evidence, control: Control, live: LiveTest[])
   const all = COUNTED.filter((v) => v !== "source").flatMap((variable) =>
     ev[variable]
       .filter((r) => r.value !== controls[variable] && !held.has(`${variable}:${r.value}`))
-      .map((r) => ({ test: { variable, value: r.value, control: controls[variable] } as Test, row: r }))
+      .map((r) => ({ test: { variable, value: r.value, control: controls[variable] }, row: r }))
   );
+  const orderOf = (t: Test) => COUNTED.findIndex((v) => v === t.variable);
   const leads = all
     .filter((c) => c.row.won >= 1 && c.row.total < EXPLORE_BELOW)
-    .sort((a, b) => b.row.share - a.row.share || a.row.total - b.row.total || COUNTED.indexOf(a.test.variable as Counted) - COUNTED.indexOf(b.test.variable as Counted));
+    .sort((a, b) => b.row.share - a.row.share || a.row.total - b.row.total || orderOf(a.test) - orderOf(b.test));
   const untried = all.filter((c) => c.row.total === 0);
   const ranked = [...leads, ...untried].map((c) => c.test);
   if (ranked.length > 0) return ranked;
@@ -236,7 +233,7 @@ export function competitorTest(post: CompetitorTags, ev: Evidence, control: Cont
       confidence = conf(variable);
     }
     if (heldVariables.includes(variable) || value === null || value === control[variable] || confidence < LOW_CONFIDENCE) continue;
-    if (!(valuesOf(variable) as readonly string[]).includes(value)) continue;
+    if (!valuesOf(variable).includes(value)) continue;
     const row = ev[variable].find((r) => r.value === value);
     if (!row || row.total >= EXPLORE_BELOW || held.has(`${variable}:${value}`)) continue;
     return { variable, value, control: control[variable] };
@@ -284,7 +281,7 @@ export function judgeExperiment(a: {
         status: "judged",
         verdict: outcome,
         judge_metrics: {
-          multiplier: a.multiplier.n_views as number,
+          multiplier: a.multiplier.n_views,
           day: a.multiplier.day,
           mode: a.multiplier.mode,
           n_saves: a.normalized?.n_saves ?? null,

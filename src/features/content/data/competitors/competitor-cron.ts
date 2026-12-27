@@ -1,7 +1,7 @@
 import type { ToolCaller } from "../claude";
 import { TAG_SECONDS, collectRuns, startWeeklyPull, tagPopular, type CompetitorsDb } from "./competitors";
 import type { ApifyClient } from "../pulls/apify";
-import { messageOf } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // The competitor step of the daily metrics cron, between the pulls and the Today tail:
 // read finished Apify runs, start Monday's run, tag the popular posts. Never throws.

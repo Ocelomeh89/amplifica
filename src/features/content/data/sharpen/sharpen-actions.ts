@@ -11,6 +11,7 @@ import { requireContentOwner } from "../owner";
 import { cancelSharpen, pickSharpen, retrySharpen, runSharpen, startSharpen, type SharpenStart } from "./sharpen";
 import { supabaseSharpenDb } from "./supabase-sharpen-db";
 import { startProposalInBackground } from "../taste/taste-run";
+import { str } from "@/shared/forms";
 
 // Sharpen, from the idea cards. Each action opens with the owner gate and validates its
 // input. Generation runs after the response with waitUntil, written through the admin client
@@ -21,11 +22,11 @@ export type SharpenActionResult = { error: string | null; message?: string };
 const ON_THE_WAY = "3 rewrites on the way. About a minute.";
 
 const startSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   chips: z.array(z.string().max(60)).max(8),
   text: z.string().max(NOTE_TEXT_MAX * 2),
 });
-const pickSchema = z.object({ id: z.string().uuid(), index: z.coerce.number().int().min(0).max(2) });
+const pickSchema = z.object({ id: z.uuid(), index: z.coerce.number().int().min(0).max(2) });
 
 function afterStart(result: SharpenStart, userId: string, caller: ToolCaller): SharpenActionResult {
   if (!result.ok) return { error: result.error };
@@ -36,7 +37,7 @@ function afterStart(result: SharpenStart, userId: string, caller: ToolCaller): S
 
 export async function startSharpenAction(formData: FormData): Promise<SharpenActionResult> {
   const { supabase, user } = await requireContentOwner();
-  const input = startSchema.safeParse({ id: formData.get("id"), chips: formData.getAll("chips").map(String), text: String(formData.get("text") ?? "") });
+  const input = startSchema.safeParse({ id: formData.get("id"), chips: formData.getAll("chips").map(String), text: str(formData, "text") });
   if (!input.success) return { error: input.error.issues.some((i) => i.path[0] === "id") ? "That idea was not found." : "Say what's off first." };
   const made = toolCaller();
   if ("error" in made) return { error: made.error };

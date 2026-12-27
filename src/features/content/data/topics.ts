@@ -44,7 +44,7 @@ export function resolveTopic(
     if (!hit) return { skip: "topic_unknown" };
     return hit.pillar === a.pillar ? { slug: hit.slug } : { skip: "topic_pillar_mismatch" };
   }
-  const label = a.topic_label!.trim();
+  const label = a.topic_label?.trim() ?? "";
   const slug = slugifyTopic(label);
   if (!slug) return { skip: "topic_unknown" };
   const hit = topics.find((t) => t.slug === slug);

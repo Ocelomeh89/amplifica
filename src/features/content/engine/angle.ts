@@ -1,3 +1,5 @@
+import { isOneOf } from "@/shared/guards";
+
 // How a found source is mined: neutrally, against the grain, or building on it.
 // The block is appended to the user turn only; engine/prompts/ideas.ts (shared
 // with the daily routine) is not touched.
@@ -6,7 +8,7 @@ export const ANGLES = ["open", "counterpoint", "twist"] as const;
 export type Angle = (typeof ANGLES)[number];
 
 export function parseAngle(value: string): Angle {
-  return (ANGLES as readonly string[]).includes(value) ? (value as Angle) : "open";
+  return isOneOf(ANGLES, value) ? value : "open";
 }
 
 export function angleBlock(angle: Angle, competitor = ""): string {

@@ -1,3 +1,133 @@
 {
-  "extends": "next/core-web-vitals"
+  "root": true,
+  "extends": "next/core-web-vitals",
+  "overrides": [
+    {
+      "files": [
+        "src/**/*.ts",
+        "src/**/*.tsx"
+      ],
+      "excludedFiles": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.fake.ts",
+        "src/test-setup.ts",
+        "src/shared/supabase/database.types.ts"
+      ],
+      "extends": [
+        "plugin:@typescript-eslint/strict-type-checked"
+      ],
+      "parserOptions": {
+        "project": "./tsconfig.lint.json"
+      },
+      "rules": {
+        "@typescript-eslint/switch-exhaustiveness-check": "error",
+        "@typescript-eslint/no-unsafe-type-assertion": "error",
+        "@typescript-eslint/no-unnecessary-type-conversion": "off",
+        "@typescript-eslint/no-confusing-void-expression": [
+          "error",
+          {
+            "ignoreArrowShorthand": true
+          }
+        ],
+        "@typescript-eslint/no-misused-promises": [
+          "error",
+          {
+            "checksVoidReturn": {
+              "attributes": false
+            }
+          }
+        ],
+        "@typescript-eslint/no-unused-vars": [
+          "error",
+          {
+            "argsIgnorePattern": "^_",
+            "varsIgnorePattern": "^_"
+          }
+        ],
+        "@typescript-eslint/restrict-template-expressions": [
+          "error",
+          {
+            "allowNumber": true
+          }
+        ],
+        "complexity": [
+          "error",
+          15
+        ],
+        "max-depth": [
+          "error",
+          3
+        ],
+        "max-lines": [
+          "error",
+          {
+            "max": 500,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ],
+        "@typescript-eslint/restrict-plus-operands": [
+          "error",
+          {
+            "allowNullish": true,
+            "allowNumberAndString": false
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/**/*.ts"
+      ],
+      "excludedFiles": [
+        "**/*.test.ts",
+        "**/*.fake.ts",
+        "src/test-setup.ts",
+        "src/shared/supabase/database.types.ts",
+        "**/supabase-*-db.ts",
+        "**/supabase-db.ts"
+      ],
+      "rules": {
+        "max-lines-per-function": [
+          "error",
+          {
+            "max": 80,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/shared/finance/**",
+        "src/features/compare/engine/**",
+        "src/features/dashboard/projection.ts",
+        "src/features/dashboard/settings.ts",
+        "src/features/simulator/useSimulation.ts",
+        "src/features/simulator/sim-values.ts",
+        "src/features/amplicons/ui/AmpliconFields.tsx",
+        "src/features/investments/data/load.ts",
+        "src/features/settings/data/parse.ts",
+        "src/app/(app)/dashboard/page.tsx",
+        "src/app/(app)/amplicons/page.tsx"
+      ],
+      "rules": {
+        "complexity": "off",
+        "max-depth": "off",
+        "max-lines": "off",
+        "max-lines-per-function": "off",
+        "@typescript-eslint/no-unsafe-type-assertion": "off",
+        "@typescript-eslint/no-unnecessary-condition": "off",
+        "@typescript-eslint/no-unnecessary-type-assertion": "off",
+        "@typescript-eslint/no-unnecessary-type-arguments": "off",
+        "@typescript-eslint/no-non-null-assertion": "off",
+        "@typescript-eslint/no-unsafe-assignment": "off",
+        "@typescript-eslint/no-unsafe-argument": "off",
+        "@typescript-eslint/no-unsafe-return": "off",
+        "prefer-const": "off"
+      }
+    }
+  ]
 }

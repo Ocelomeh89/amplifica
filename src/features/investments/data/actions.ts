@@ -31,7 +31,7 @@ export async function createInvestmentOption(fd: FormData): Promise<void> {
     .insert({ user_id: user.id, name: f.name })
     .select("id")
     .single();
-  if (error || !data) throw new Error(error?.message ?? "Could not save the option.");
+  if (error) throw new Error(error.message);
   const { error: vErr } = await supabase
     .from("investment_option_versions")
     .insert(versionRow(data.id, user.id, f, currentYearMonth()));

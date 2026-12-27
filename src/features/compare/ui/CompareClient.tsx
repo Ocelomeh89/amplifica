@@ -9,6 +9,7 @@ import ModelLimits from "./ModelLimits";
 import { DEFAULT_GLOBALS, DEFAULT_SPECS, UNBUILT_OPTIONS } from "@/features/compare/engine/defaults";
 import { runComparison, type ComparisonOption, type OptionSpec } from "@/features/compare/engine/run";
 import type { GlobalInputs } from "@/features/compare/engine/types";
+import { messageOf } from "@/shared/guards";
 
 export default function CompareClient() {
   const [globals, setGlobals] = useState<GlobalInputs>(DEFAULT_GLOBALS);
@@ -25,7 +26,7 @@ export default function CompareClient() {
     try {
       return { options: runComparison(globals, enabled).options, error: null as string | null };
     } catch (e) {
-      return { options: [] as ComparisonOption[], error: (e as Error).message };
+      return { options: [] as ComparisonOption[], error: messageOf(e) };
     }
   }, [globals, enabled]);
 
