@@ -41,6 +41,7 @@ import {
 import { addedFigures, gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { ToolCaller } from "../claude";
 import { chicagoDayStart } from "../recreate/recreate";
+import { MINUTE, messageOf } from "../job";
 
 // Trial Reel tests (slice B): the flow, over a TestsDb so every branch is testable without a database.
 // A proposal is a `proposing` row, filled in after the response; the first valid question the writer and the
@@ -137,13 +138,11 @@ export interface TestsDb {
   close(id: string, status: "skipped" | "not_run", reason: string): Promise<boolean>;
 }
 
-const MINUTE = 60_000;
 /**
  * Seconds one question can take at worst: the card call 60, the gate check and its re-check 120, the type check 60.
  * Another question is not started without that much left of the 300 second budget.
  */
 const NEED_SECONDS = 240;
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 export async function startProposal(
   db: TestsDb,
@@ -319,7 +318,7 @@ export async function runProposal(db: TestsDb, caller: ToolCaller, id: string, n
     }
     await fail("No test is left to propose.");
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 

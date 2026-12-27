@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/supabase/database.types";
 import { BRIEF_TAG_CONFIDENCE, JUDGE_DAY, tagsFromRecipe } from "@/features/content/engine/experiments";
-
-const DAY = 86_400_000;
+import { DAY } from "../job";
 
 /**
  * When a brief's idea is marked posted: link the experiment to the post and set its

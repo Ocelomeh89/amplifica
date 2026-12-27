@@ -16,6 +16,7 @@ import {
 } from "@/features/content/engine/taste";
 import type { ToolCaller } from "../claude";
 import { chicagoDayStart } from "../recreate/recreate";
+import { MINUTE, messageOf } from "../job";
 
 // The taste loop, behind an interface so every branch is testable without a database:
 // notes go in, proposals turn them into rules, and nothing reaches a prompt until Miguel
@@ -63,9 +64,7 @@ export interface TasteDb {
   page(now: Date): Promise<TastePage>;
 }
 
-const MINUTE = 60_000;
 const NOT_FOUND = { error: "That rule was not found." };
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 export async function proposalDue(db: TasteDb): Promise<boolean> {
   return (await db.unusedNotes()).length >= PROPOSE_AFTER_NOTES;
@@ -116,7 +115,7 @@ export async function runProposal(db: TasteDb, caller: ToolCaller, id: string, n
     await db.applyProposal(id, mergeProposal(parsed.data, rules, noteIds), noteIds, now.toISOString());
     await db.finishProposal(id, { status: "ready" });
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 

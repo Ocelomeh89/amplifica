@@ -10,6 +10,7 @@ import { winnerInsights, type WinnerInsights, type WinnerPost } from "@/features
 import { loadPostsForMath, type PostRowForView } from "../metrics/performance";
 import { supabaseRecreateDb } from "./supabase-recreate-db";
 import { loadTopics, type Topic } from "../topics";
+import { DAY } from "../job";
 
 export type PostDetail = {
   post: Omit<PostRowForView, "series">;
@@ -23,8 +24,6 @@ export type PostDetail = {
   /** A Trial Reel test post: no figures, no winners block, no Recreate. */
   isTest: boolean;
 };
-
-const DAY = 86_400_000;
 
 export async function loadPostDetail(
   supabase: SupabaseClient<Database>,

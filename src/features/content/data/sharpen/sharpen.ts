@@ -27,6 +27,7 @@ const sharpenGateFields = (o: SharpenOption) => ({
   outline: o.outline,
 });
 import { chicagoDayStart } from "../recreate/recreate";
+import { MINUTE, messageOf } from "../job";
 
 // Sharpen, behind an interface so every branch is testable without a database: start a
 // card, let the job write its three rewrites, pick one atomically.
@@ -74,9 +75,7 @@ export interface SharpenDb {
 
 export type SharpenStart = { ok: true; id: string; noteId: string | null } | { ok: false; error: string };
 
-const MINUTE = 60_000;
 const GONE = "These rewrites are no longer available.";
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 /** Why an idea cannot be sharpened right now, or null. */
 export function sharpenBlock(idea: IdeaForSharpen | null): string | null {
@@ -144,7 +143,7 @@ export async function runSharpen(db: SharpenDb, caller: ToolCaller, id: string):
     if (kept.length === 0) return fail(NO_BRAND_REWRITE);
     await db.finish(id, { status: "ready", options: kept });
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 

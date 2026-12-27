@@ -26,12 +26,12 @@ import {
 import type { ToolCaller } from "../claude";
 import type { ApifyClient } from "../pulls/apify";
 import { TODAY_MIN_SECONDS } from "../today/today";
+import { DAY, messageOf } from "../job";
 
 // Slice 6: watched creators and their Reels. Everything here runs against CompetitorsDb
 // and ApifyClient so the flow is tested without a database or a scrape. The cron entry
 // points never throw for one bad run or post; they report and move on.
 
-const DAY = 86_400_000;
 const HOUR = 3_600_000;
 /** Popular, fresh posts tagged per cron, at most. */
 export const TAG_PER_RUN = 5;
@@ -91,7 +91,6 @@ export interface CompetitorsDb {
   recentPosts(since: string): Promise<CompetitorPostRow[]>;
 }
 
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 const isMonday = (now: Date) => new Date(`${chicagoIsoDate(now)}T12:00:00Z`).getUTCDay() === 1;
 
 export async function addCreator(db: CompetitorsDb, raw: string): Promise<{ error: string | null }> {
@@ -116,7 +115,7 @@ export async function startWeeklyPull(db: CompetitorsDb, apify: ApifyClient, now
     await db.insertRun(runId, now.toISOString(), watching.map((c) => c.username));
     return { started: true, error: null };
   } catch (e) {
-    return { started: false, error: message(e) };
+    return { started: false, error: messageOf(e) };
   }
 }
 
@@ -166,8 +165,8 @@ export async function collectRuns(db: CompetitorsDb, apify: ApifyClient, now: Da
       stored += written;
     } catch (e) {
       // Left pending: the next cron tries again, and the 48-hour rule ends it.
-      console.error("content competitor run", run.apify_run_id, message(e));
-      errors.push(`run ${run.apify_run_id}: ${message(e)}`);
+      console.error("content competitor run", run.apify_run_id, messageOf(e));
+      errors.push(`run ${run.apify_run_id}: ${messageOf(e)}`);
     }
   }
   return { stored, failed, errors };
@@ -203,7 +202,7 @@ export async function tagPopular(db: CompetitorsDb, caller: ToolCaller, now: Dat
       await db.saveTags(p.id, parsed.data, new Date().toISOString());
       tagged += 1;
     } catch (e) {
-      console.error("content competitor tag", p.shortcode, message(e));
+      console.error("content competitor tag", p.shortcode, messageOf(e));
     }
   }
   return { tagged };

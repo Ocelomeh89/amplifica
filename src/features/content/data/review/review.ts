@@ -30,6 +30,7 @@ import type { PostRowForView } from "../metrics/performance";
 import type { ToolCaller } from "../claude";
 import { applyReviewFocus, focusState, type FocusDb } from "./focus";
 import type { Topic } from "../topics";
+import { DAY } from "../job";
 
 // Builds and stores one week's review: reads the world as of the Monday after the week, decides the two lists and
 // stores them, works out the page's sections, and asks Claude once to explain the posts. Everything but the why
@@ -50,7 +51,6 @@ export interface ReviewDb {
 }
 
 type Result = { status: number; body: unknown };
-const DAY = 86_400_000;
 const WHY_TOKENS = 3000;
 const FOLLOWER_LOOKBACK_DAYS = 14 * 7 + 3;
 

@@ -36,6 +36,7 @@ import {
 } from "@/features/content/engine/discovery";
 import { JUDGE_TOOL, judgeOutcome, judgeSchema, judgeSystemPrompt, judgeToolSchema, quotesAreReal, renderJudgeTurn } from "@/features/content/engine/discovery-judge";
 import type { ToolCaller } from "../claude";
+import { messageOf } from "../job";
 
 // Slice C: the creator-discovery flow. The candidate row is the state machine: every
 // candidate carries an outcome and each call moves whatever is ready one step.
@@ -103,9 +104,7 @@ export type OwnCount = { followers: number; day: string } | null;
 
 // ---- Runs: lapse, collect, start ----
 
-
 const HOUR = 3_600_000;
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 /** A claimed run row with no Apify id older than this never started. */
 const UNSTARTED_MINUTES = 15;
 export const OWN_UNKNOWN_NOTE = "Discovery did not run: your follower count could not be read.";
@@ -184,10 +183,10 @@ export async function collectDiscoveryRuns(db: DiscoveryDb, apify: ApifyClient, 
       await db.updateRun(r.id, { status: "ready", finished_at: at, items: items.length, cost_usd: state.costUsd, ...(ownRead !== null ? { own_followers: ownRead } : {}) });
       out.collected += 1;
     } catch (e) {
-      console.error("content discovery run", r.apify_run_id, message(e));
+      console.error("content discovery run", r.apify_run_id, messageOf(e));
       // Left pending for the next call, unless it has been unreadable for 48 hours: then it fails and stops blocking the week.
-      if (staleRun(r)) await failRun(r, `timed out (${message(e)})`).catch(() => undefined);
-      else out.errors.push(`run ${r.apify_run_id}: ${message(e)}`);
+      if (staleRun(r)) await failRun(r, `timed out (${messageOf(e)})`).catch(() => undefined);
+      else out.errors.push(`run ${r.apify_run_id}: ${messageOf(e)}`);
     }
   }
   const week = await db.runsForWeek(weekStartOf(a.now));
@@ -293,7 +292,7 @@ export async function startNextRun(db: DiscoveryDb, apify: ApifyClient, a: { now
         const { runId } = await apify.startActor({ actorId, body, maxTotalChargeUsd: cap });
         await db.updateRun(id, { apify_run_id: runId });
       } catch (e) {
-        await db.updateRun(id, { status: "failed", error: message(e), finished_at: at, cap_usd: 0 }).catch(() => undefined);
+        await db.updateRun(id, { status: "failed", error: messageOf(e), finished_at: at, cap_usd: 0 }).catch(() => undefined);
         throw e;
       }
     };
@@ -312,13 +311,12 @@ export async function startNextRun(db: DiscoveryDb, apify: ApifyClient, a: { now
     await launch(kind, APIFY_ACTOR, reelsInput(usernames), usernames, left);
     return { started: kind, note: null };
   } catch (e) {
-    console.error("content discovery start", message(e));
-    return { started: null, note: `Could not start a search: ${message(e)}` };
+    console.error("content discovery start", messageOf(e));
+    return { started: null, note: `Could not start a search: ${messageOf(e)}` };
   }
 }
 
 // ---- Judging, suggesting, deciding ----
-
 
 export const JUDGE_SECONDS = 45;
 export const DISCOVERY_RESERVE_SECONDS = 20;
@@ -365,7 +363,7 @@ export async function judgeSampled(db: DiscoveryDb, caller: ToolCaller, a: { now
       });
       answer = judgeSchema.safeParse(raw);
     } catch (e) {
-      console.error("content discovery judge", c.username, message(e));
+      console.error("content discovery judge", c.username, messageOf(e));
       threw = true;
     }
     // An outage or a bad key is not the candidate's fault: leave it as it was and stop for this call.
@@ -468,14 +466,14 @@ export async function advanceDiscovery(
       start.note ??
       (report.started ? `Started the ${report.started} run.` : report.stage === "waiting_on_apify" ? "Waiting on Apify." : "Nothing to do.");
   } catch (e) {
-    console.error("content discovery", message(e));
-    report.note = `Discovery stopped: ${message(e)}`;
+    console.error("content discovery", messageOf(e));
+    report.note = `Discovery stopped: ${messageOf(e)}`;
   }
   try {
     const logAs = a.logAs === undefined ? a.trigger : a.logAs;
     if (logAs) await db.logCall(logAs, report.note, a.now.toISOString());
   } catch (e) {
-    console.error("content discovery log", message(e));
+    console.error("content discovery log", messageOf(e));
   }
   return report;
 }

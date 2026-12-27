@@ -19,6 +19,7 @@ import type { ToolCaller } from "../claude";
 import { gateColumns, gateOptions } from "../gate/brand-gate";
 import type { Topic } from "../topics";
 import { EMPTY_FOCUS, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
+import { MINUTE, messageOf } from "../job";
 
 export const NO_BRAND_OPTION = "None of the options met the brand standard.";
 
@@ -77,7 +78,6 @@ export interface RecreateDb {
 
 export type StartResult = { ok: true; id: string } | { ok: false; error: string; liveId?: string };
 
-const MINUTE = 60_000;
 const LIVE_EXISTS = "There is already a card for this post in your Inbox.";
 const GONE = "These options are no longer available.";
 
@@ -120,8 +120,6 @@ export async function startRecreation(db: RecreateDb, postId: string, mode: Recr
   return { ok: true, id };
 }
 
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
-
 /** Writes the row's outcome. Never throws: it runs after the response, where nobody could catch it. */
 export async function runRecreation(db: RecreateDb, caller: ToolCaller, id: string, now: Date): Promise<void> {
   const fail = async (error: string) => {
@@ -151,7 +149,7 @@ export async function runRecreation(db: RecreateDb, caller: ToolCaller, id: stri
     if (kept.length === 0) return fail(NO_BRAND_OPTION);
     await db.finish(id, { status: "ready", options: kept });
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 

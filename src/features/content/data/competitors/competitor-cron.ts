@@ -1,13 +1,12 @@
 import type { ToolCaller } from "../claude";
 import { TAG_SECONDS, collectRuns, startWeeklyPull, tagPopular, type CompetitorsDb } from "./competitors";
 import type { ApifyClient } from "../pulls/apify";
+import { messageOf } from "../job";
 
 // The competitor step of the daily metrics cron, between the pulls and the Today tail:
 // read finished Apify runs, start Monday's run, tag the popular posts. Never throws.
 
 export type CompetitorCronReport = { started: boolean; stored: number; failed: number; tagged: number; error: string | null };
-
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 export async function runCompetitorCron(a: {
   db: CompetitorsDb;
@@ -29,12 +28,12 @@ export async function runCompetitorCron(a: {
     report.started = pull.started;
     if (pull.error) errors.push(pull.error);
   } catch (e) {
-    errors.push(message(e));
+    errors.push(messageOf(e));
   }
   try {
     report.tagged = (await tagPopular(a.db, a.callerFor(TAG_SECONDS * 1000), a.now, a.timeLeft)).tagged;
   } catch (e) {
-    errors.push(message(e));
+    errors.push(messageOf(e));
   }
   report.error = errors.length > 0 ? errors.join(" ") : null;
   return report;

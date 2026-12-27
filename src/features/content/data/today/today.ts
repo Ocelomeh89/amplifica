@@ -48,6 +48,7 @@ import type { Topic } from "../topics";
 import { EMPTY_FOCUS, evidenceWithoutSkipped, reviewBlock, type ActiveFocus } from "@/features/content/engine/focus";
 import type { CompetitorPostRow } from "../competitors/competitors";
 import { chicagoDayStart } from "../recreate/recreate";
+import { MINUTE, messageOf } from "../job";
 
 // Slice 5: the day's briefs. Everything here runs against TodayDb so the flow is tested
 // without a database. The background entry points never throw: they run after the
@@ -173,8 +174,6 @@ export interface TodayDb {
 
 /** The cron run's error text when there was nothing in the Inbox to brief. Make now may run again after it. */
 export const EMPTY_INBOX = "Inbox is empty";
-const MINUTE = 60_000;
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 const capMessage = `That's ${TODAY_DAILY_CAP} briefs today. Try again tomorrow.`;
 const isStale = (r: RunRow, now: Date) => r.status === "pending" && now.getTime() - new Date(r.created_at).getTime() > STALE_RUN_MINUTES * MINUTE;
 
@@ -471,7 +470,7 @@ export async function runDaily(db: TodayDb, caller: ToolCaller, runId: string, n
     await db.updateRun(runId, { status: "ready", experiment_id: last, ...(short ? { error: EMPTY_INBOX } : {}) });
     return { made: planned.length, error: null };
   } catch (e) {
-    return await fail(message(e));
+    return await fail(messageOf(e));
   }
 }
 
@@ -544,7 +543,7 @@ export async function runMoment(db: TodayDb, caller: ToolCaller, runId: string, 
     });
     await db.updateRun(runId, { status: "ready", experiment_id: id });
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 
@@ -615,7 +614,7 @@ export async function runSwap(db: TodayDb, caller: ToolCaller, runId: string, ex
     if (fromCompetitorTopic) await db.returnToInbox(oldIdeaId);
     await db.updateRun(runId, { status: "ready", experiment_id: old.id });
   } catch (e) {
-    await fail(message(e));
+    await fail(messageOf(e));
   }
 }
 

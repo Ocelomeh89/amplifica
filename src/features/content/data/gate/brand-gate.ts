@@ -11,6 +11,7 @@ import {
   type GateTopic,
 } from "@/features/content/engine/brand";
 import type { ToolCaller } from "../claude";
+import { messageOf } from "../job";
 
 // The brand gate: one check (with a rewrite on a fail when asked), then one re-check of the rewrite.
 // Never throws; an API or schema problem is `error`, which callers treat as "not checked yet".
@@ -21,8 +22,6 @@ export type GateOutcome =
   | { status: "error"; error: string };
 
 type Checked = GateResult & { rewrite?: GateFields };
-
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 /** Forces a fail when the model passed text that still uses retired vocabulary. */
 function withRetiredWords(r: Checked, fields: GateFields): Checked {
@@ -104,7 +103,7 @@ export async function gatePiece(caller: ToolCaller, piece: { format: string; fie
       original,
     };
   } catch (e) {
-    return { status: "error", error: message(e) };
+    return { status: "error", error: messageOf(e) };
   }
 }
 

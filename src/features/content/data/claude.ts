@@ -97,3 +97,12 @@ export function anthropicIdeaGenerator(): IdeaGenerator {
 export function anthropicToolCaller(opts?: { timeoutMs?: number; maxRetries?: number }): ToolCaller {
   return claudeToolCaller(new Anthropic(CLAUDE_CLIENT_OPTIONS(requireKey(), opts)) as unknown as MessagesClient);
 }
+
+/** The API key is checked before a job is recorded, so a missing key leaves no row and costs none of the daily cap. */
+export function toolCaller(): { caller: ToolCaller } | { error: string } {
+  try {
+    return { caller: anthropicToolCaller() };
+  } catch (e) {
+    return { error: e instanceof MissingApiKeyError ? e.message : "Couldn't reach Claude. Try again." };
+  }
+}
