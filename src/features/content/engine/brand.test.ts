@@ -21,8 +21,8 @@ const failBody = { verdict: "fail", reader: null, pillar: null, amplifica_pillar
 const fullRewrite = { title: "T", hook: "H", outline: ["a", "b", "c"] };
 
 describe("brand standard", () => {
-  it("lists the five personal pillars as slugs, in order, with their names", () => {
-    expect(PILLAR_SLUGS).toEqual(["freedom-paradox", "expensive-tuition", "physics-of-wealth", "w2-advantage", "life-by-design"]);
+  it("lists the four personal pillars as slugs, in order, with their names", () => {
+    expect(PILLAR_SLUGS).toEqual(["w2-advantage", "physics-of-wealth", "space-to-think", "still-in-the-game"]);
     expect(pillarName("w2-advantage")).toBe("The W-2 Advantage");
     expect(pillarName("velocity")).toBe("velocity");
   });
@@ -80,10 +80,10 @@ describe("brand standard", () => {
     const rows = [
       { pillar: "w2-advantage", at: "2026-11-09T12:00:00Z" }, // Monday this week
       { pillar: "w2-advantage", at: "2026-11-10T01:00:00Z" }, // Monday evening Chicago
-      { pillar: "life-by-design", at: "2026-11-09T05:30:00Z" }, // Sunday 23:30 Chicago, last week
+      { pillar: "space-to-think", at: "2026-11-09T05:30:00Z" }, // Sunday 23:30 Chicago, last week
       { pillar: "velocity", at: "2026-11-10T12:00:00Z" },
     ];
-    expect(pillarBalance(rows, now)).toEqual({ "freedom-paradox": 0, "expensive-tuition": 0, "physics-of-wealth": 0, "w2-advantage": 2, "life-by-design": 0 });
+    expect(pillarBalance(rows, now)).toEqual({ "w2-advantage": 2, "physics-of-wealth": 0, "space-to-think": 0, "still-in-the-game": 0 });
   });
 
   it("gives generators a short brand brief", () => {
@@ -98,8 +98,8 @@ describe("brand standard", () => {
 describe("gateLine", () => {
   it("names the reader and the pillar from a stored gate record, and nothing for a legacy idea", async () => {
     const { gateLine } = await import("./brand");
-    const gate = { result: { verdict: "pass", reader: "stephen", pillar: "expensive-tuition", amplifica_pillar: "the-numbers", failed: [] }, rewritten: false, checked_at: "x" };
-    expect(gateLine(gate)).toBe("Stephen · Expensive Tuition");
+    const gate = { result: { verdict: "pass", reader: "stephen", pillar: "still-in-the-game", amplifica_pillar: "the-numbers", failed: [] }, rewritten: false, checked_at: "x" };
+    expect(gateLine(gate)).toBe("Stephen · Still in the Game");
     expect(gateLine(null)).toBeNull();
     expect(gateLine({ result: { verdict: "fail", reader: null, pillar: null } })).toBeNull();
   });
@@ -108,10 +108,10 @@ describe("gateLine", () => {
 describe("PILLAR_TOPICS", () => {
   it("has the vault's topics under every pillar", () => {
     for (const slug of PILLAR_SLUGS) expect(PILLAR_TOPICS[slug]).toBeDefined();
-    expect(PILLAR_SLUGS.map((s) => PILLAR_TOPICS[s].length)).toEqual([4, 3, 5, 4, 4]);
+    expect(PILLAR_SLUGS.map((s) => PILLAR_TOPICS[s].length)).toEqual([8, 5, 4, 6]);
     const slugs = PILLAR_SLUGS.flatMap((s) => PILLAR_TOPICS[s].map((t) => t.slug));
-    expect(slugs).toHaveLength(20);
-    expect(new Set(slugs).size).toBe(20);
+    expect(slugs).toHaveLength(23);
+    expect(new Set(slugs).size).toBe(23);
     for (const s of slugs) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(topicLabel("mechanics-of-leverage")).toBe("The mechanics of leverage");
     expect(topicLabel("unknown-slug")).toBe("unknown-slug");

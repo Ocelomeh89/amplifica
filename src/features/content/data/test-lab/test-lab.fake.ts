@@ -14,7 +14,7 @@ export const TOPICS = [
   { slug: "paycheck", label: "Paycheck", pillar: "w2-advantage" },
   { slug: "debt", label: "Debt", pillar: "w2-advantage" },
   { slug: "credit", label: "Credit", pillar: "w2-advantage" },
-  { slug: "taxes", label: "Taxes", pillar: "freedom-paradox" },
+  { slug: "taxes", label: "Taxes", pillar: "physics-of-wealth" },
 ];
 
 export type FakeIdea = { id: string; title: string; hook: string; topic: string; pillar: string; status: string };

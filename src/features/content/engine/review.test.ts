@@ -178,7 +178,7 @@ describe("weekGain and the tiles", () => {
 });
 
 describe("pillarSpread", () => {
-  it("lists all five pillars, null for one with no post, and skips a legacy message without throwing", () => {
+  it("lists all four pillars, null for one with no post, and skips a legacy message without throwing", () => {
     const posts = [
       post("a", "2026-11-10T15:00:00Z", { message: "w2-advantage" }),
       post("b", "2026-11-11T15:00:00Z", { message: "w2-advantage" }),
@@ -187,10 +187,10 @@ describe("pillarSpread", () => {
       post("e", "2026-11-12T17:00:00Z", { message: "" }),
     ];
     const spread = pillarSpread(posts, scoresOf(sc("a", 2), sc("b", 3), sc("c", 0.6)), WEEK, AS_OF);
-    expect(spread.map((s) => s.pillar)).toEqual(["freedom-paradox", "expensive-tuition", "physics-of-wealth", "w2-advantage", "life-by-design"]);
+    expect(spread.map((s) => s.pillar)).toEqual(["w2-advantage", "physics-of-wealth", "space-to-think", "still-in-the-game"]);
     expect(spread.find((s) => s.pillar === "w2-advantage")).toMatchObject({ posts: 2, median_multiple: 2.5 });
     expect(spread.find((s) => s.pillar === "physics-of-wealth")).toMatchObject({ posts: 1, median_multiple: 0.6 });
-    expect(spread.find((s) => s.pillar === "freedom-paradox")).toMatchObject({ posts: 0, median_multiple: null });
+    expect(spread.find((s) => s.pillar === "space-to-think")).toMatchObject({ posts: 0, median_multiple: null });
   });
 });
 

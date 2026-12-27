@@ -136,11 +136,12 @@ describe("tagBodySchema", () => {
 });
 
 describe("message is the personal pillar", () => {
-  it("lists the five pillars plus none, and keeps the old canon values as legacy", async () => {
+  it("lists the four pillars plus none, and keeps the retired pillars and old canon values as legacy", async () => {
     const { MESSAGES, LEGACY_MESSAGES, TAG_LABELS, tagPostSchema } = await import("./tags");
     const { PILLAR_SLUGS } = await import("./brand");
     expect(MESSAGES).toEqual([...PILLAR_SLUGS, "none"]);
     expect(LEGACY_MESSAGES).toContain("velocity");
+    expect(LEGACY_MESSAGES).toContain("freedom-paradox");
     expect(TAG_LABELS["w2-advantage"]).toBe("The W-2 Advantage");
     expect(TAG_LABELS["velocity"]).toBe("Velocity (old)");
     const id = "00000000-0000-4000-8000-000000000000";

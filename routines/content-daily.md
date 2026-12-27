@@ -29,7 +29,7 @@ seen, with `status`), `requested_sources` (open these first),
 
 Read `src/features/content/engine/prompts/ideas.ts` from the checkout. The
 `IDEAS_PROMPT` export embeds `BRAND_CONTEXT`: the two readers (Daniel and
-Stephen), the five pillars, the voice, and `BRAND_FACTS` (founder evidence,
+Stephen), the four pillars, the voice, and `BRAND_FACTS` (founder evidence,
 offer boundaries, borrowing and risk framing, source permissions). Use the full
 prompt. Every idea is written for one reader and serves one pillar; give the
 pillar's slug. The app's brand gate checks every idea after ingest and rewrites

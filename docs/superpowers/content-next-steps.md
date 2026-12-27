@@ -68,8 +68,8 @@ and `C - Writing/Brand Content Pillars`.
 - Two readers: Daniel, a W-2 senior director, and Stephen, an HVAC owner.
 - Five voice pairs: confident not arrogant, provocative not combative, analytical not overcomplicated,
   ambitious not reckless, candid not self-deprecating.
-- Five pillars: The Freedom Paradox, Expensive Tuition, The Physics of Wealth, The W-2 Advantage, Life
-  by Design.
+- Four pillars (since 2026-12-06): The W-2 Advantage, The Physics of Wealth, Space to Think, Still in
+  the Game. The Freedom Paradox, Expensive Tuition and Life by Design are retired.
 - Everything the engine produces is Amplifica, so the Amplifica layer applies on top.
 
 The brand gate now enforces this on every idea. Any new build that produces, rewrites or ranks content

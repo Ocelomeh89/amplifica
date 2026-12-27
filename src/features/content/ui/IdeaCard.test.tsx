@@ -54,9 +54,9 @@ describe("IdeaCard", () => {
   });
 
   it("shows the reader and pillar for a gated idea, and the raw pillar for a legacy one", () => {
-    const gate = { result: { verdict: "pass", reader: "stephen", pillar: "expensive-tuition", amplifica_pillar: "the-numbers", failed: [] }, rewritten: false, checked_at: "x" };
-    const { unmount } = render(<IdeaCard idea={{ ...idea, gate, pillar: "expensive-tuition" }} sourceUrl={null} siblings={[]} />);
-    expect(screen.getByText("Stephen · Expensive Tuition")).toBeInTheDocument();
+    const gate = { result: { verdict: "pass", reader: "stephen", pillar: "still-in-the-game", amplifica_pillar: "the-numbers", failed: [] }, rewritten: false, checked_at: "x" };
+    const { unmount } = render(<IdeaCard idea={{ ...idea, gate, pillar: "still-in-the-game" }} sourceUrl={null} siblings={[]} />);
+    expect(screen.getByText("Stephen · Still in the Game")).toBeInTheDocument();
     unmount();
     render(<IdeaCard idea={{ ...idea, pillar: "optionality" }} sourceUrl={null} siblings={[]} />);
     expect(screen.getByText("optionality")).toBeInTheDocument();

@@ -38,7 +38,7 @@ and `known_titles` (never propose a title already in it).
 ## 2. Read the rules
 
 Read `src/features/content/engine/prompts/ideas.ts` from the checkout. The
-`IDEAS_PROMPT` export embeds `BRAND_CONTEXT` (the two readers, the five pillars,
+`IDEAS_PROMPT` export embeds `BRAND_CONTEXT` (the two readers, the four pillars,
 the voice and `BRAND_FACTS`); use the full prompt. Then read
 `src/features/content/engine/angle.ts` and use its `angleBlock` wording for the
 Counterpoint and Twist angles (Open adds nothing). The app's brand gate checks

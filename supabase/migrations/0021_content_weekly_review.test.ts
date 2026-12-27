@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { PILLAR_TOPICS } from "@/features/content/engine/brand";
 
 describe("0021_content_weekly_review.sql", () => {
   const sql = readFileSync("supabase/migrations/0021_content_weekly_review.sql", "utf8");
-  it("seeds every PILLAR_TOPICS slug with its pillar", () => {
-    for (const [pillar, topics] of Object.entries(PILLAR_TOPICS)) {
-      for (const t of topics) {
-        expect(sql).toContain(`'${t.slug}'`);
-        expect(sql).toContain(t.label.replace(/'/g, "''"));
-        expect(sql).toContain(`'${pillar}'`);
-      }
-    }
-  });
-
   it("creates the three tables with RLS and four policies each", () => {
     expect((sql.match(/enable row level security/g) ?? []).length).toBe(3);
     for (const table of ["content_topics", "content_focus", "content_account_stats"]) {

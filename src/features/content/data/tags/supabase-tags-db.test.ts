@@ -99,7 +99,7 @@ describe("supabaseTagsDb.untagged: posts that only lack a topic", () => {
     const { client, log } = fakeClient([], 0);
     await supabaseTagsDb(client, "u1").untagged(7, SINCE);
     expect(log).toContainEqual(["content_posts.eq", "topic", ""]);
-    expect(log).toContainEqual(["content_posts.in", "message", ["freedom-paradox", "expensive-tuition", "physics-of-wealth", "w2-advantage", "life-by-design"]]);
+    expect(log).toContainEqual(["content_posts.in", "message", ["w2-advantage", "physics-of-wealth", "space-to-think", "still-in-the-game"]]);
   });
 
   it("leaves out a post whose topic Miguel locked, and one already in the first list", async () => {

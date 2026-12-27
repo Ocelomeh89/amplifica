@@ -186,7 +186,7 @@ describe("the active lists", () => {
     const brief = focusBrief(focus, label);
     expect(brief.startsWith("## From the weekly review")).toBe(true);
     expect(brief).toContain("Do not write an idea with these hook types: PROMISE, or on these topics: LOAN-MECHANICS.");
-    expect(brief).toContain("Prefer these hook types: QUESTION and these topics: PREDICTABLE-INCOME. Keep all five pillars.");
+    expect(brief).toContain("Prefer these hook types: QUESTION and these topics: PREDICTABLE-INCOME. Keep all four pillars.");
     const onlySkip = focusBrief({ ...EMPTY_FOCUS, skip: { hook_type: ["promise"], topic: [] } }, label);
     expect(onlySkip).toContain("Do not write an idea with these hook types: PROMISE.");
     expect(onlySkip).not.toContain("Prefer");

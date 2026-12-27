@@ -142,11 +142,10 @@ Send only values from these lists, written exactly as shown.
 - `none`: no opening on-screen text.
 
 `message`: which personal brand pillar the post serves. `none` when it serves none of them.
-- `freedom-paradox`: The Freedom Paradox. What does it really mean to be free?
-- `expensive-tuition`: Expensive Tuition. What does failure teach us that success cannot?
-- `physics-of-wealth`: The Physics of Wealth. What happens when we stop guessing and start thinking systematically?
+- `physics-of-wealth`: The Physics of Wealth. What happens when we stop guessing and start modeling?
 - `w2-advantage`: The W-2 Advantage. What if your paycheck isn't the thing holding you back?
-- `life-by-design`: Life by Design. For what are we building this wealth?
+- `space-to-think`: Space to Think. What would you work on if you had room to think?
+- `still-in-the-game`: Still in the Game. What do you do next when the plan breaks?
 - `none`
 
 `topic`: what the post is about. Pick the one `slug` from `topics` whose `pillar` equals

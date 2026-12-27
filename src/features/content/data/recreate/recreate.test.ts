@@ -114,7 +114,7 @@ const readyRow = async (db: ReturnType<typeof fakeDb>, mode: RecreateMode = "sam
   const s = await startRecreation(db, POST, mode, NOW);
   if (!s.ok) throw new Error("start failed");
   // Adjacent options must leave the source message (velocity), or the row would end failed instead of ready.
-  const options = mode === "adjacent" ? [opt("a", "physics-of-wealth"), opt("b", "expensive-tuition"), opt("c", "life-by-design")] : OPTIONS;
+  const options = mode === "adjacent" ? [opt("a", "physics-of-wealth"), opt("b", "still-in-the-game"), opt("c", "space-to-think")] : OPTIONS;
   await runRecreation(db, caller({ options }), s.id, NOW);
   return s.id;
 };

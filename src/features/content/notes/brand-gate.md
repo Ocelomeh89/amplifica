@@ -5,7 +5,7 @@ Every idea checked against the brand standard before Miguel sees it. Index and c
 ## Files
 
 - The brand gate: `engine/brand.ts` (pure) holds the standard copied from the `brand-writing` skill (readers,
-  six-line test, voice pairs, five personal and four Amplifica pillars, guardrails, Amplifica layer, retired words),
+  six-line test, voice pairs, four personal and four Amplifica pillars, guardrails, Amplifica layer, retired words),
   `VERIFIED_FIGURES`, `BRAND_FACTS`, `brandBrief()`, the check/rewrite prompt and schemas, `pillarBalance`, `gateLine`.
   `prompts/ideas.ts` exports `BRAND_CONTEXT` (brief plus facts), which every generator prompt embeds. `data/gate/brand-gate.ts`
   is the flow (`gatePiece`: check, one rewrite, re-check; `gateOptions`: check-only, parallel; `gateRecord`,
@@ -35,6 +35,6 @@ Every idea checked against the brand standard before Miguel sees it. Index and c
   `gate_failed`. The idea card offers no Like or Pass on `gating` or `gate_failed` ideas; chain badges skip `gating`.
 - The ClickUp digest lists only a routine batch's passed ideas (by `ingest_batch`), once every idea in it is settled;
   found content (url and upload sources) never gets one. `digest_posted_at` stamps a posted batch.
-- A post's `message` tag and Today's `message` variable are the five personal pillar slugs (`MESSAGES`); the old
-  canon values are `LEGACY_MESSAGES`, valid on history and locked tags, never written, and skipped by the tally.
+- A post's `message` tag and Today's `message` variable are the four personal pillar slugs (`MESSAGES`); the retired
+  pillars and old canon values are `LEGACY_MESSAGES`, valid on history and locked tags, never written, and skipped by the tally.
 - The standard in `engine/brand.ts` is a hand copy of the `brand-writing` skill: change both together.

@@ -65,6 +65,6 @@ these are all the places that know it exists:
 - `src/app/robots.ts` — `/content` disallow; `src/app/content-route.test.ts` asserts it and the sitemap.
 - `vercel.json` — the daily metrics cron. `next.config.mjs` — `jsdom` external package.
 - `package.json` — `jsdom`, `@mozilla/readability`, `@anthropic-ai/sdk` are used only here.
-- `supabase/migrations/0008`, `0009`, `0011`, `0013`, `0014`, `0015`, `0016`, `0017`, `0018`, `0020`, `0021`, `0022`, `0023` and the `content_*` types in `shared/supabase/database.types.ts`.
+- `supabase/migrations/0008`, `0009`, `0011`, `0013`, `0014`, `0015`, `0016`, `0017`, `0018`, `0020`, `0021`, `0022`, `0023`, `0027` and the `content_*` types in `shared/supabase/database.types.ts`.
 - `routines/` (repo root: routine instructions and README), `.claude/skills/content-*` (local companions: daily, draft, found, plaud, resume, tag, voice), `docs/superpowers/**` — the routines and their docs.
 - Env: `CONTENT_OWNER_USER_ID`, `CONTENT_ENGINE_SECRET`, `CRON_SECRET`, `COMPOSIO_APIFY_CONNECTION_ID`, `CLICKUP_WORKSPACE_ID` (the digest), and the platform keys in `docs/PRODUCT-STATUS.md`.
