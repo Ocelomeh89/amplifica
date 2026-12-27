@@ -1,8 +1,7 @@
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
 import { PILLAR_SLUGS } from "@/features/content/engine/brand";
 import type { ToolCaller } from "../claude";
+import { queries, type Client } from "../db";
 import { loadTopics, type Topic } from "../topics";
 
 // One-time pass over ideas written before topics existed (Inbox and queued, topic empty). It only classifies:
@@ -108,25 +107,15 @@ export async function runTopicBackfill(
   return r;
 }
 
-export function supabaseTopicBackfillDb(client: SupabaseClient<Database>, userId: string): TopicBackfillDb {
+export function supabaseTopicBackfillDb(client: Client, userId: string): TopicBackfillDb {
+  const q = queries("topic backfill");
+  const ideas = () => client.from("content_ideas");
   return {
-    async candidates(limit, after) {
-      let q = client
-        .from("content_ideas")
-        .select("id, title, hook, pillar, created_at")
-        .eq("user_id", userId)
-        .in("status", ["inbox", "queued"])
-        .eq("topic", "")
-        .in("pillar", [...PILLAR_SLUGS]);
-      if (after) q = q.gt("created_at", after);
-      const { data, error } = await q.order("created_at", { ascending: true }).limit(limit);
-      if (error) throw new Error(`topic backfill candidates: ${error.message}`);
-      return data ?? [];
+    candidates(limit, after) {
+      const untopiced = ideas().select("id, title, hook, pillar, created_at").eq("user_id", userId).in("status", ["inbox", "queued"]).eq("topic", "").in("pillar", PILLAR_SLUGS);
+      return q.rows("candidates", (after ? untopiced.gt("created_at", after) : untopiced).order("created_at", { ascending: true }).limit(limit));
     },
     topics: () => loadTopics(client, userId),
-    async setTopic(id, slug) {
-      const { error } = await client.from("content_ideas").update({ topic: slug }).eq("id", id).eq("user_id", userId).eq("topic", "");
-      if (error) throw new Error(`topic backfill write: ${error.message}`);
-    },
+    setTopic: (id, slug) => q.run("write", ideas().update({ topic: slug }).eq("id", id).eq("user_id", userId).eq("topic", "")),
   };
 }

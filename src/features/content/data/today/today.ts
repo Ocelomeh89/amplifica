@@ -22,6 +22,7 @@ import {
   type Verdict,
 } from "@/features/content/engine/experiments";
 import type { NormalizedPost } from "@/features/content/engine/normalize";
+import type { IdeaStatus } from "@/features/content/engine/types";
 import {
   BRIEF_TOOL_NAME,
   HOOK_MAX as BRIEF_HOOK_MAX,
@@ -95,7 +96,7 @@ export type RunRow = {
 
 export type IdeaLite = { id: string; title: string; hook: string; pillar: string; hook_alt: string | null; status: string; hook_type: string; topic: string };
 /** What a brief rewrite changes, so a failed run can put it back (gate and pillar included). */
-export type IdeaSnapshot = { hook: string; hook_alt: string | null; hook_type: string; title: string; outline: unknown; status: string; score: number; gate?: unknown; pillar?: string; topic?: string };
+export type IdeaSnapshot = { hook: string; hook_alt: string | null; hook_type: string; title: string; outline: unknown; status: IdeaStatus; score: number; gate?: unknown; pillar?: string; topic?: string };
 
 export type BriefCompetitor = { username: string; url: string; multiple: number; thin: boolean; pushes_belief: string | null; format_note: string | null };
 

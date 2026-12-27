@@ -98,7 +98,8 @@ describe("content stays owner-only", () => {
 
   it("comments do not crowd the routine's dedup window or the Sources page", () => {
     const db = read("src/features/content/data/supabase-db.ts");
-    expect(db.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(2);
+    expect(db.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(1);
+    expect(db.match(/notComments\("/g)?.length, "both source reads go through the filter").toBe(2);
     const queries = read("src/features/content/data/queries.ts");
     expect(queries.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(1);
   });

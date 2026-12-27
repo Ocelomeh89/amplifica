@@ -52,9 +52,9 @@ function recorder(mode: Mode) {
   const fetchFake: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
-    const body = typeof init?.body === "string" ? ` ${init.body}` : "";
+    const body = typeof init?.body === "string" ? ` ${line(JSON.parse(init.body))}` : "";
     const extra = ["Prefer", "Accept"].map((h) => headers.get(h)).filter((h) => h && h !== "*/*" && h !== "application/json").join(" ");
-    requests.push(`${init?.method} ${decodeURIComponent(url.pathname.replace("/rest/v1/", ""))}${decodeURIComponent(url.search.replace(/\+/g, " "))}${extra && ` [${extra}]`}${body}`);
+    requests.push(`${init?.method} ${decodeURIComponent(url.pathname.replace("/rest/v1/", ""))}${searchOf(url)}${extra && ` [${extra}]`}${body}`);
     if (mode === "error" || mode === "duplicate") {
       return new Response(JSON.stringify({ message: "boom", code: mode === "duplicate" ? "23505" : "XX000" }), { status: 409, headers: { "content-type": "application/json" } });
     }
@@ -74,6 +74,11 @@ const FOCUS = { skip: { hook_type: [], topic: [] }, doubleDown: { hook_type: [],
 const RESULT = { verdict: "pass", reader: "daniel", pillar: "w2-advantage", amplifica_pillar: null, failed: [], topic: "s1" };
 const OUTCOME = { status: "passed", result: RESULT, rewritten: true, original: { hook: "old" }, fields: { title: "T2", hook: "H2", belief_attacked: "b", value_to_listener: "v", why_it_stops: "w", outline: ["one"] } };
 const IDEA = { ...ROW, batch_date: DAY, quote: "q", quote_ref: "", source_id: "r1" };
+/** What the engine's idea schema produces; `chain_key` is in it but is not a column. */
+const NEW_IDEA = {
+  format: "reel", title: "T", hook: "H", hook_alt: null, belief_attacked: "b", value_to_listener: "v", why_it_stops: "w", outline: [{ beat: "one" }], quote: "q", quote_ref: "", pillar: "w2-advantage",
+  hook_type: "question", score: 7, batch_date: DAY, chain_key: "k",
+};
 const GATE = { result: RESULT, rewritten: false, checked_at: AT };
 const CANDIDATE = { post: { ...ROW, caption: " cap " }, username: "ann", multiple: 3, thin: false };
 
@@ -91,7 +96,7 @@ const ADAPTERS: Record<string, { make: (c: never, u: string) => object; calls: R
     make: supabaseRecreateDb,
     calls: {
       expireStale: ["r1", AT], countSince: [AT], live: ["r1", "adjacent"], insertPending: ["r1", "adjacent"], get: ["r1"], finish: ["r1", { status: "failed", error: "x" }], claim: ["r1", 1], unclaim: ["r1"], linkIdea: ["r1", "i1"],
-      topics: [], focus: [DAY], insertIdea: [{ ...IDEA, gate: GATE, topic: "s1" }], discard: ["r1"], sourceBasics: ["r1"], sourceContext: ["r1", NOW],
+      topics: [], focus: [DAY], insertIdea: [{ ...NEW_IDEA, source_post_id: "r1", gate: GATE, topic: "s1" }], discard: ["r1"], sourceBasics: ["r1"], sourceContext: ["r1", NOW],
     },
   },
   today: {
@@ -99,7 +104,7 @@ const ADAPTERS: Record<string, { make: (c: never, u: string) => object; calls: R
     calls: {
       postSources: [["i1"]], topics: [], evidence: [NOW], liveTests: [], liveSlots: [DAY], focus: [DAY], unclaimedInboxIdeas: [2, FOCUS], idea: ["i1"], getExperiment: ["r1"], insertExperiment: [{ idea_id: "i1", day: DAY, slot: 1, recipe: { a: "b" }, judge_metrics: {} }],
       updateExperiment: ["r1", { status: "judged", judge_metrics: { reason: "x" } }], patchIdea: ["i1", { hook: "h", outline: [{ beat: "x" }] }], restoreIdea: ["i1", { hook: "h", outline: [], status: "inbox", score: 1 }], returnToInbox: ["i1"],
-      insertMomentSource: ["m", DAY], insertMomentIdea: [IDEA, GATE], runFor: [DAY, "cron"], getRun: ["r1"], insertRun: [{ day: DAY, kind: "swap" }], updateRun: ["r1", { status: "ready" }], countRunsSince: [AT], openBefore: [DAY],
+      insertMomentSource: ["m", DAY], insertMomentIdea: [{ ...NEW_IDEA, source_id: "r1" }, GATE], runFor: [DAY, "cron"], getRun: ["r1"], insertRun: [{ day: DAY, kind: "swap" }], updateRun: ["r1", { status: "ready" }], countRunsSince: [AT], openBefore: [DAY],
       postedToJudge: [], postMath: [["r1", "zz"], NOW], activeRules: [], discardSharpen: ["i1"], competitorCandidate: [DAY, NOW], markCompetitorBriefed: ["r1", AT], insertCompetitorSource: [CANDIDATE, "competitor-take"], page: [DAY, NOW],
     },
   },
@@ -165,7 +170,15 @@ const ADAPTERS: Record<string, { make: (c: never, u: string) => object; calls: R
 /** Storage calls and nested adapters, not table requests. */
 const NOT_RECORDED = new Set(["found.storeFile", "found.loadFile", "review.extra", "review.focus"]);
 
-const line = (v: unknown): string => JSON.stringify(v instanceof Map ? { map: [...v] } : v) ?? "nothing";
+/** The order of filters and of the columns of an insert carries no meaning either. */
+const searchOf = (url: URL): string => {
+  const params = [...url.searchParams].map(([k, v]) => `${k}=${k === "columns" ? v.split(",").sort().join(",") : v}`);
+  return params.length > 0 ? `?${params.sort().join("&")}` : "";
+};
+/** Key order carries no meaning, so it is sorted out of the record. */
+const sorted = (_key: string, v: unknown): unknown =>
+  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
+const line = (v: unknown): string => JSON.stringify(v instanceof Map ? { map: [...v].sort() } : v, sorted) ?? "nothing";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -189,6 +202,7 @@ describe.each(Object.entries(ADAPTERS))("%s", (name, { make, calls }) => {
       const { client, requests } = recorder(mode);
       const db = make(client as never, "owner") as Record<string, (...a: unknown[]) => Promise<unknown>>;
       const outcome = await db[method](...args).then((v) => `returns ${line(v)}`, (e: Error) => `throws ${e.message}`);
+      await new Promise((done) => setTimeout(done)); // requests started in parallel with a failed one
       seen.push(`${mode}: ${outcome}`, ...requests.map((r) => `  ${r}`));
     }
     expect(seen.join("\n")).toMatchSnapshot();

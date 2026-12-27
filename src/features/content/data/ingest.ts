@@ -21,7 +21,7 @@ export interface IngestDb {
    *  explicitly marks with mined_at reach here, and only an `allowed` source is
    *  changed; a denied or pending one is refused and logged, because the deny
    *  decision must survive a routine mistake. */
-  markMined(rows: { kind: string; external_id: string; mined_at: string }[]): Promise<number>;
+  markMined(rows: { kind: ContentSourceInsert["kind"]; external_id: string; mined_at: string }[]): Promise<number>;
 }
 
 export async function ingestPayload(

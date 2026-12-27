@@ -37,7 +37,7 @@ export interface FoundDeps {
   now(): Date;
   fetchPage(url: string): Promise<{ html: string; finalUrl: string }>;
   videoMeta(videoId: string): Promise<{ title: string; description: string } | null>;
-  getSource(ref: { id: string } | { kind: string; external_id: string }): Promise<StoredSource | null>;
+  getSource(ref: { id: string } | { kind: ContentSourceInsert["kind"]; external_id: string }): Promise<StoredSource | null>;
   /** Replaces the source's meta. Needed because source upserts are insert-ignore. */
   setMeta(id: string, meta: Record<string, unknown>): Promise<void>;
   storeFile(path: string, bytes: Uint8Array, mime: string): Promise<void>;

@@ -1,11 +1,11 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
+import type { Json } from "@/shared/supabase/database.types";
 import { pickSnapshots } from "@/features/content/engine/snapshots";
 import type { PostForMath } from "@/features/content/engine/normalize";
 import type { SeriesPoint } from "@/features/content/engine/baseline";
 import type { PostTags } from "@/features/content/engine/tags";
+import { fromJson, type Client } from "../db";
 
 export type PostRowForView = PostForMath & PostTags & {
   url: string;
@@ -22,87 +22,61 @@ export type PostRowForView = PostForMath & PostTags & {
 /** PostgREST caps one response at 1,000 rows, so the snapshot table is read in pages. */
 export const SNAPSHOT_PAGE = 1000;
 
+const POST_COLUMNS =
+  "id, platform, format, media_type, thumbnail_url, pillar, hook_type, hook_used, caption, url, idea_id, posted_at, onscreen_text, message, topic, cta_type, post_style, cover_face, cover_text, cover_number, hook_spoken, hook_onscreen, tag_confidence, tag_locks, tagged_at, is_test";
+
 export async function loadSnapshotRows(
-  supabase: SupabaseClient<Database>,
+  supabase: Client,
   userId: string,
   postIds: string[],
   /** `before` reads the world as of an instant: snapshots captured at or after it are not loaded. */
-  opts?: { before?: Date }
-): Promise<{ post_id: string; captured_at: string; metrics: unknown }[]> {
-  const out: { post_id: string; captured_at: string; metrics: unknown }[] = [];
+  opts: { before?: Date } = {}
+): Promise<{ post_id: string; captured_at: string; metrics: Json }[]> {
+  const out: { post_id: string; captured_at: string; metrics: Json }[] = [];
   for (let from = 0; ; from += SNAPSHOT_PAGE) {
-    let q = supabase.from("content_metrics").select("post_id, captured_at, metrics").eq("user_id", userId).in("post_id", postIds);
-    if (opts?.before) q = q.lt("captured_at", opts.before.toISOString());
-    const { data, error } = await q
+    const all = supabase.from("content_metrics").select("post_id, captured_at, metrics").eq("user_id", userId).in("post_id", postIds);
+    const { data, error } = await (opts.before ? all.lt("captured_at", opts.before.toISOString()) : all)
       // Every cron run stamps one captured_at on ~100 rows; without a unique tiebreaker a page boundary can skip or repeat rows.
       .order("captured_at", { ascending: true })
       .order("id", { ascending: true })
       .range(from, from + SNAPSHOT_PAGE - 1);
     if (error) throw new Error(error.message);
-    const page = data ?? [];
-    out.push(...page);
-    if (page.length < SNAPSHOT_PAGE) return out;
+    out.push(...data);
+    if (data.length < SNAPSHOT_PAGE) return out;
   }
 }
 
-/** Every post with its first and latest snapshot. Posts without a snapshot yet have empty metrics. */
-/** `opts.before` reads the world as of an instant: later posts and later snapshots are not loaded (the weekly review). */
-/** Trial Reel test posts reach non-followers only, so their numbers are not comparable: they are left out unless `includeTests`. */
-export async function loadPostsForMath(supabase: SupabaseClient<Database>, userId: string, opts?: { before?: Date; includeTests?: boolean }): Promise<PostRowForView[]> {
-  let postQuery = supabase
-    .from("content_posts")
-    .select(
-      "id, platform, format, media_type, thumbnail_url, pillar, hook_type, hook_used, caption, url, idea_id, posted_at, onscreen_text, message, topic, cta_type, post_style, cover_face, cover_text, cover_number, hook_spoken, hook_onscreen, tag_confidence, tag_locks, tagged_at, is_test"
-    )
-    .eq("user_id", userId);
-  if (!opts?.includeTests) postQuery = postQuery.eq("is_test", false);
-  if (opts?.before) postQuery = postQuery.lt("posted_at", opts.before.toISOString());
-  const { data: posts, error } = await postQuery.order("posted_at", { ascending: false });
+const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** One post's readings; rows arrive oldest first. */
+function pointOf(row: { captured_at: string; metrics: Json }): SeriesPoint {
+  const m = fromJson<{ views?: unknown; saves?: unknown; shares?: unknown } | null>(row.metrics) ?? {};
+  return { at: row.captured_at, views: finite(m.views), saves: finite(m.saves), shares: finite(m.shares) };
+}
+
+/**
+ * Every post with its first and latest snapshot. Posts without a snapshot yet have empty metrics.
+ * `opts.before` reads the world as of an instant: later posts and later snapshots are not loaded (the weekly review).
+ * Trial Reel test posts reach non-followers only, so their numbers are not comparable: they are left out unless `includeTests`.
+ */
+export async function loadPostsForMath(supabase: Client, userId: string, opts: { before?: Date; includeTests?: boolean } = {}): Promise<PostRowForView[]> {
+  const mine = supabase.from("content_posts").select(POST_COLUMNS).eq("user_id", userId);
+  const wanted = opts.includeTests ? mine : mine.eq("is_test", false);
+  const { data: posts, error } = await (opts.before ? wanted.lt("posted_at", opts.before.toISOString()) : wanted).order("posted_at", { ascending: false });
   if (error) throw new Error(error.message);
-  const rows = posts ?? [];
-  if (rows.length === 0) return [];
+  if (posts.length === 0) return [];
 
-  const metrics = await loadSnapshotRows(supabase, userId, rows.map((p) => p.id), opts);
+  const metrics = await loadSnapshotRows(supabase, userId, posts.map((p) => p.id), opts);
   const snaps = pickSnapshots(metrics);
-  const seriesOf = new Map<string, SeriesPoint[]>();
-  for (const m of metrics) {
-    const raw = (m.metrics ?? {}) as { views?: unknown; saves?: unknown; shares?: unknown };
-    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-    const list = seriesOf.get(m.post_id) ?? [];
-    list.push({ at: m.captured_at, views: num(raw.views), saves: num(raw.saves), shares: num(raw.shares) });
-    seriesOf.set(m.post_id, list);
-  }
+  const seriesOf = new Map<string, SeriesPoint[]>(posts.map((p) => [p.id, []]));
+  for (const m of metrics) seriesOf.get(m.post_id)?.push(pointOf(m));
 
-  return rows.map((p) => {
+  return posts.map((p) => {
     const s = snaps.get(p.id);
     return {
-      id: p.id,
-      platform: p.platform,
-      format: p.format,
-      media_type: p.media_type,
-      thumbnail_url: p.thumbnail_url,
+      ...p,
+      tag_confidence: fromJson<Record<string, number> | null>(p.tag_confidence) ?? {},
       series: seriesOf.get(p.id) ?? [],
-      pillar: p.pillar,
-      hook_type: p.hook_type,
-      hook_used: p.hook_used,
-      onscreen_text: p.onscreen_text,
-      message: p.message,
-      topic: p.topic,
-      cta_type: p.cta_type,
-      post_style: p.post_style,
-      cover_face: p.cover_face,
-      cover_text: p.cover_text,
-      cover_number: p.cover_number,
-      hook_spoken: p.hook_spoken,
-      hook_onscreen: p.hook_onscreen,
-      tag_confidence: (p.tag_confidence ?? {}) as Record<string, number>,
-      tag_locks: p.tag_locks ?? [],
-      tagged_at: p.tagged_at,
-      is_test: p.is_test,
-      caption: p.caption,
-      url: p.url,
-      idea_id: p.idea_id,
-      posted_at: p.posted_at,
       metrics: s?.latest ?? {},
       first: s && s.first_at !== s.latest_at ? s.first : null,
       latest_at: s?.latest_at ?? null,

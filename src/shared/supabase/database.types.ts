@@ -667,12 +667,14 @@ export type Database = {
           exemplars?: Json;
           built_from?: Json;
           built_at?: string | null;
+          updated_at?: string;
         };
         Update: {
           profile_md?: string;
           exemplars?: Json;
           built_from?: Json;
           built_at?: string | null;
+          updated_at?: string;
         };
         Relationships: [];
       };

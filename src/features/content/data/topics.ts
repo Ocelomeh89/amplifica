@@ -1,5 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
+import { queries, type Client } from "./db";
 import { PILLAR_SLUGS, type PillarSlug } from "@/features/content/engine/brand";
 import { slugifyTopic } from "@/features/content/engine/tags";
 
@@ -13,22 +12,20 @@ const isPillar = (p: string): p is PillarSlug => (PILLAR_SLUGS as readonly strin
 export type TopicsDb = { list(): Promise<Topic[]>; add(t: Topic): Promise<void> };
 
 /** The owner's topics, by pillar (in pillar order), then label. */
-export async function loadTopics(client: SupabaseClient<Database>, userId: string): Promise<Topic[]> {
+export async function loadTopics(client: Client, userId: string): Promise<Topic[]> {
   const { data, error } = await client.from("content_topics").select("slug, label, pillar").eq("user_id", userId);
   if (error) throw new Error(`topics: ${error.message}`);
-  return (data ?? [])
+  return data
     .filter((r): r is Topic => isPillar(r.pillar))
     .sort((a, b) => PILLAR_SLUGS.indexOf(a.pillar) - PILLAR_SLUGS.indexOf(b.pillar) || a.label.localeCompare(b.label));
 }
 
-export function topicsDb(client: SupabaseClient<Database>, userId: string): TopicsDb {
+export function topicsDb(client: Client, userId: string): TopicsDb {
   return {
     list: () => loadTopics(client, userId),
-    async add(t) {
-      // Insert-ignore: two runs proposing the same label add it once.
-      const { error } = await client.from("content_topics").upsert({ user_id: userId, slug: t.slug, label: t.label, pillar: t.pillar }, { onConflict: "user_id,slug", ignoreDuplicates: true });
-      if (error) throw new Error(`topics add: ${error.message}`);
-    },
+    // Insert-ignore: two runs proposing the same label add it once.
+    add: ({ slug, label, pillar }) =>
+      queries("topics").run("add", client.from("content_topics").upsert({ user_id: userId, slug, label, pillar }, { onConflict: "user_id,slug", ignoreDuplicates: true })),
   };
 }
 

@@ -1,4 +1,5 @@
 import { gateItemLabel } from "@/features/content/engine/brand";
+import type { IdeaStatus } from "@/features/content/engine/types";
 import { gatePiece, type GateOutcome } from "./brand-gate";
 import type { ToolCaller } from "../claude";
 import { gateFieldsOf, type GatingIdea } from "./gate-sweep";
@@ -8,7 +9,7 @@ import { gateFieldsOf, type GatingIdea } from "./gate-sweep";
 // place (status and rank kept) and moves what cannot be fixed to gate_failed.
 
 export type BackfillIdea = GatingIdea & {
-  status: "inbox" | "queued";
+  status: IdeaStatus;
   queue_rank: number | null;
   /** Has a draft or an Obsidian file, or an open or posted Today experiment: skipped, not rewritten. */
   held: boolean;
