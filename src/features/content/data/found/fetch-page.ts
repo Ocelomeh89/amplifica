@@ -36,49 +36,51 @@ async function readCapped(res: Response): Promise<string> {
   return text.slice(0, MAX_CHARS);
 }
 
-export async function fetchPublicPage(
-  startUrl: string,
-  deps: { lookup?: Lookup; fetchImpl?: typeof fetch } = {}
-): Promise<{ html: string; finalUrl: string }> {
-  const lookup = deps.lookup ?? defaultLookup;
-  const fetchImpl = deps.fetchImpl ?? fetch;
+/** The page's canonical address, once its host is known to be public. */
+async function publicUrl(target: string, lookup: Lookup): Promise<string> {
+  const norm = normalizeUrl(target);
+  if (!norm.ok) throw new Error(norm.error);
+  const host = new URL(norm.url).hostname.replace(/^\[|\]$/g, "");
+  const addresses = isIP(host) ? [{ address: host }] : await lookup(host);
+  if (addresses.length === 0 || addresses.some((a) => isPrivateIp(a.address))) throw new Error("That address is private and can't be read.");
+  return norm.url;
+}
+
+async function request(url: string, fetchImpl: typeof fetch, deadline: AbortSignal): Promise<Response> {
+  try {
+    return await fetchImpl(url, {
+      redirect: "manual",
+      headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml" },
+      signal: AbortSignal.any([deadline, AbortSignal.timeout(15000)]),
+    });
+  } catch (e) {
+    const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw timedOut ? new Error("The page took too long to load.") : e;
+  }
+}
+
+function assertReadable(res: Response): void {
+  if (!res.ok) throw new Error(`The page answered ${res.status}.`);
+  const type = res.headers.get("content-type") ?? "";
+  if (!/html|xml|text\/plain/i.test(type)) throw new Error(`That link isn't a web page (it returned ${type || "an unknown type"}).`);
+  const declared = Number(res.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > MAX_DECLARED_BYTES) throw new Error("That page is too large to read.");
+}
+
+export async function fetchPublicPage(startUrl: string, deps: { lookup?: Lookup; fetchImpl?: typeof fetch } = {}): Promise<{ html: string; finalUrl: string }> {
+  const { lookup = defaultLookup, fetchImpl = fetch } = deps;
   const deadline = AbortSignal.timeout(30_000);
   let target = startUrl;
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    const norm = normalizeUrl(target);
-    if (!norm.ok) throw new Error(norm.error);
-    const host = new URL(norm.url).hostname.replace(/^\[|\]$/g, "");
-    const addresses = isIP(host) ? [{ address: host }] : await lookup(host);
-    if (addresses.length === 0 || addresses.some((a) => isPrivateIp(a.address))) {
-      throw new Error("That address is private and can't be read.");
+    const url = await publicUrl(target, lookup);
+    const res = await request(url, fetchImpl, deadline);
+    if (res.status < 300 || res.status >= 400) {
+      assertReadable(res);
+      return { html: await readCapped(res), finalUrl: url };
     }
-    let res: Response;
-    try {
-      res = await fetchImpl(norm.url, {
-        redirect: "manual",
-        headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml" },
-        signal: AbortSignal.any([deadline, AbortSignal.timeout(15000)]),
-      });
-    } catch (e) {
-      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        throw new Error("The page took too long to load.");
-      }
-      throw e;
-    }
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) throw new Error("The page redirected without saying where.");
-      target = new URL(location, norm.url).toString();
-      continue;
-    }
-    if (!res.ok) throw new Error(`The page answered ${res.status}.`);
-    const type = res.headers.get("content-type") ?? "";
-    if (!/html|xml|text\/plain/i.test(type)) {
-      throw new Error(`That link isn't a web page (it returned ${type || "an unknown type"}).`);
-    }
-    const declared = Number(res.headers.get("content-length") ?? "");
-    if (Number.isFinite(declared) && declared > MAX_DECLARED_BYTES) throw new Error("That page is too large to read.");
-    return { html: await readCapped(res), finalUrl: norm.url };
+    const location = res.headers.get("location");
+    if (!location) throw new Error("The page redirected without saying where.");
+    target = new URL(location, url).toString();
   }
   throw new Error("The page redirected too many times.");
 }
