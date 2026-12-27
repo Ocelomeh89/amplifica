@@ -53,7 +53,6 @@ export const draftPostSchema = z.object({
   model: z.string().max(80).default(""),
   redo: z.boolean().default(false),
 });
-export type DraftPost = z.infer<typeof draftPostSchema>;
 
 export function parseLintHits(value: unknown): LintHit[] {
   const isHit = (h: unknown): h is LintHit => isRecord(h) && isOneOf(["block", "warn"], h.level) && typeof h.rule === "string" && typeof h.excerpt === "string";

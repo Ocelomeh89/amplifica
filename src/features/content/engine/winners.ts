@@ -14,7 +14,6 @@ export type WinnerInsights =
 
 export const WINNERS_MAX = 10;
 export const MIN_ELIGIBLE = 15;
-export const MIN_WINNERS = 5;
 export const MIN_MATCHED_DAY = 7;
 export const LACKS_MIN_REST = 15;
 export const SMALL_SAMPLE = "Small sample. Read these as hints, not rules.";

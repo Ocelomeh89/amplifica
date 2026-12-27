@@ -19,11 +19,9 @@ export const PROPOSE_AFTER_NOTES = 5;
 export const PROPOSALS_DAILY_CAP = 3;
 export const NOTE_TEXT_MAX = 500;
 
-export type SharpenChip = (typeof SHARPEN_CHIPS)[number];
 export type SharpenStatus = (typeof SHARPEN_STATUSES)[number];
 export type RuleStatus = (typeof RULE_STATUSES)[number];
 export type NoteSource = (typeof NOTE_SOURCES)[number];
-export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
 export const PROPOSAL_TOOL_NAME = "record_rules";

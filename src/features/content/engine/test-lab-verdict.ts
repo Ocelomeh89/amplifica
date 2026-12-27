@@ -14,7 +14,6 @@ export type TestKind = (typeof TEST_KINDS)[number];
 export type TestVariable = (typeof TEST_VARIABLES)[number];
 export type TestStatus = (typeof TEST_STATUSES)[number];
 export type TestVerdict = (typeof TEST_VERDICTS)[number];
-export type TestTrigger = (typeof TEST_TRIGGERS)[number];
 export type VersionLabel = "a" | "b";
 
 // ---- The numbers that decide a test (constants, spec Decisions 5 to 7) ----
@@ -33,7 +32,6 @@ export const STALE_PROPOSING_MINUTES = 10;
 export const MAX_DROPPED = 3;
 export const DOUBLE_DOWN_MIN_WEEKS = 4;
 export const PAIR_REPEAT_DAYS = 90;
-export const LINK_WINDOW_DAYS = 7;
 export const PROMOTE_LINE = "Worth sharing to your followers.";
 
 const DAY = 86_400_000;

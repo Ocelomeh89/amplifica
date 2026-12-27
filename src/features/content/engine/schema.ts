@@ -87,6 +87,4 @@ export const ingestSchema = z
     });
   });
 
-export type IngestSource = z.infer<typeof ingestSourceSchema>;
-export type IngestIdea = z.infer<typeof ingestIdeaSchema>;
 export type IngestPayload = z.infer<typeof ingestSchema>;

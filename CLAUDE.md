@@ -74,4 +74,12 @@ edit to those files. A label-only or copy-only change says so explicitly.
   applies only when a field is *absent*, so a cleared box yields 0.
 - **RLS is the real security boundary.** Writes are additionally scoped
   `.eq("user_id", user.id)` as defense in depth, never instead of it.
-- `pnpm test` (Vitest), `pnpm typecheck`, `pnpm build`.
+- **No `as` on a value whose shape isn't proven.** Use `shared/guards.ts`: `isOneOf` for a value from a list,
+  `mapKeys` for a full record, `isRecord`/`fieldOf` for unknown data, `messageOf` in a `catch`. `fromJson` is the
+  one unchecked conversion, for jsonb this app wrote or a recorded API reply; anything a person or a model writes
+  goes through zod.
+- **Outcomes are discriminated unions**, handled in a `switch` with no `default`, so a new case fails the lint.
+- **Lint limits are errors** (`.eslintrc.json`): complexity 15, nesting 3, 80 lines a function in `.ts`, 500 a file.
+  Split the function rather than raising a limit or disabling the rule. The math files and the files that feed
+  them are exempt from the size and cast rules, because they don't change without the math guard.
+- `pnpm test` (Vitest), `pnpm typecheck`, `pnpm lint`, `pnpm build`. `.github/workflows/check.yml` runs the first three.

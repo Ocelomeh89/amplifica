@@ -25,10 +25,8 @@ export const SOURCE_KINDS = [
   "manual",
   "competitor",
 ] as const;
-export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 export const SOURCE_STATUSES = ["allowed", "denied", "pending", "mined"] as const;
-export type SourceStatus = (typeof SOURCE_STATUSES)[number];
 
 export const IDEA_STATUSES = ["inbox", "queued", "rejected", "posted", "archived", "gating", "gate_failed"] as const;
 export type IdeaStatus = (typeof IDEA_STATUSES)[number];

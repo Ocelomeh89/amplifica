@@ -8,7 +8,6 @@ import { isRecord } from "@/shared/guards";
 export const CREATOR_STATUSES = ["watching", "removed", "suggested", "declined"] as const;
 export const COMPETITOR_RUN_STATUSES = ["pending", "ready", "failed"] as const;
 export type CreatorStatus = (typeof CREATOR_STATUSES)[number];
-export type CompetitorRunStatus = (typeof COMPETITOR_RUN_STATUSES)[number];
 
 
 /** Apify's own cap on one weekly run, in dollars. */

@@ -43,10 +43,7 @@ export const POST_STYLES = [
 ] as const;
 
 export type HookType = (typeof HOOK_TYPES)[number];
-export type OnscreenText = (typeof ONSCREEN_TEXT)[number];
 export type Message = (typeof MESSAGES)[number];
-export type CtaType = (typeof CTA_TYPES)[number];
-export type PostStyle = (typeof POST_STYLES)[number];
 
 export const TAG_NAMES = [
   "hook_type",
@@ -201,4 +198,3 @@ export const tagPostSchema = z
   .strict();
 
 export const tagBodySchema = z.object({ posts: z.array(tagPostSchema).min(1).max(25) }).strict();
-export type TagPostInput = z.infer<typeof tagPostSchema>;

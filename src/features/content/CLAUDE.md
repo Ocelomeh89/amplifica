@@ -9,7 +9,9 @@ every page and action opens with `requireContentOwner()` from `data/owner.ts`.
   write against; `types.ts` mirrors migration 0008's check constraints.
 - `data/` — the shared core sits at the top: `actions.ts` (Server Actions), `ingest.ts` and
   `context.ts` (endpoint logic behind an interface), `supabase-db.ts` (the adapter), `api-auth.ts`,
-  `owner.ts`, `queries.ts`, `claude.ts`, `clickup.ts`, `topics.ts`. Each slice has its own subfolder
+  `owner.ts`, `queries.ts`, `claude.ts`, `clickup.ts`, `topics.ts`. Shared by the slices: `db.ts` (`queries(scope)`
+  runs a Supabase query and throws `<scope> <what>: <message>` on failure), `action.ts` (what Server Actions share),
+  `job.ts` (time units) and `cards.ts` (the start, run and pick steps of a Sharpen or Recreate card). Each slice has its own subfolder
   (`today/`, `gate/`, `review/`, ...) holding its flow, `-actions`, `-cron`, `supabase-*-db` adapter
   and `.fake` for tests; `pulls/` holds the platform clients.
 - `ui/` — one file per component. `IdeaCard` is used by the inbox and the idea page.
