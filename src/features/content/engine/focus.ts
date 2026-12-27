@@ -153,7 +153,7 @@ export function focusBrief(focus: ActiveFocus, label: (d: FocusDimension, v: str
   }
   const d = focus.doubleDown;
   if (d.hook_type.length || d.topic.length) {
-    lines.push(`Prefer ${sentence("prefer", d.hook_type, d.topic, " and ")}. Keep all five pillars.`);
+    lines.push(`Prefer ${sentence("prefer", d.hook_type, d.topic, " and ")}. Keep all four pillars.`);
   }
   return lines.length ? `## From the weekly review\n${lines.join("\n")}` : "";
 }

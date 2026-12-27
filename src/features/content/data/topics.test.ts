@@ -3,7 +3,7 @@ import { resolveTopic, type Topic } from "./topics";
 
 const LIST: Topic[] = [
   { slug: "mechanics-of-leverage", label: "The mechanics of leverage", pillar: "physics-of-wealth" },
-  { slug: "concentration-risk", label: "Concentration risk", pillar: "expensive-tuition" },
+  { slug: "concentration-risk", label: "Concentration risk", pillar: "still-in-the-game" },
 ];
 
 describe("resolveTopic", () => {
@@ -14,14 +14,14 @@ describe("resolveTopic", () => {
     expect(resolveTopic(LIST, { topic: "mechanics-of-leverage", pillar: "w2-advantage" })).toEqual({ skip: "topic_pillar_mismatch" });
   });
   it("a new label is slugified and returned to add", () => {
-    expect(resolveTopic(LIST, { topic_label: "Seller financing terms", pillar: "expensive-tuition" })).toEqual({
+    expect(resolveTopic(LIST, { topic_label: "Seller financing terms", pillar: "still-in-the-game" })).toEqual({
       slug: "seller-financing-terms",
-      add: { slug: "seller-financing-terms", label: "Seller financing terms", pillar: "expensive-tuition" },
+      add: { slug: "seller-financing-terms", label: "Seller financing terms", pillar: "still-in-the-game" },
     });
   });
   it("a label whose slug exists under the same pillar reuses it, under another pillar is a mismatch", () => {
-    expect(resolveTopic(LIST, { topic_label: "Concentration risk", pillar: "expensive-tuition" })).toEqual({ slug: "concentration-risk" });
-    expect(resolveTopic(LIST, { topic_label: "Concentration risk", pillar: "life-by-design" })).toEqual({ skip: "topic_pillar_mismatch" });
+    expect(resolveTopic(LIST, { topic_label: "Concentration risk", pillar: "still-in-the-game" })).toEqual({ slug: "concentration-risk" });
+    expect(resolveTopic(LIST, { topic_label: "Concentration risk", pillar: "space-to-think" })).toEqual({ skip: "topic_pillar_mismatch" });
   });
   it("a legacy or empty message skips with no_pillar", () => {
     for (const pillar of ["velocity", "", "none"]) {

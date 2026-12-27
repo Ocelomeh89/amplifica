@@ -20,7 +20,7 @@ const three = (message?: string) => [opt("a", message), opt("b", message), opt("
 describe("recreateOutputSchema", () => {
   it("same-recipe on a post still tagged with an old canon message accepts any pillar, like a blank source", () => {
     const s = recreateOutputSchema("same-recipe", "velocity");
-    expect(s.safeParse({ options: [opt("a", "w2-advantage"), opt("b", "life-by-design"), opt("c", "none")] }).success).toBe(true);
+    expect(s.safeParse({ options: [opt("a", "w2-advantage"), opt("b", "space-to-think"), opt("c", "none")] }).success).toBe(true);
   });
 
   const same = recreateOutputSchema("same-recipe", "w2-advantage");
@@ -37,9 +37,9 @@ describe("recreateOutputSchema", () => {
   it("adjacent rejects none, blank, the source message, and values outside MESSAGES", () => {
     const adj = recreateOutputSchema("adjacent", "w2-advantage");
     for (const bad of ["none", "", "w2-advantage", "made-up"]) {
-      expect(adj.safeParse({ options: [opt("a", bad), opt("b", "physics-of-wealth"), opt("c", "expensive-tuition")] }).success).toBe(false);
+      expect(adj.safeParse({ options: [opt("a", bad), opt("b", "physics-of-wealth"), opt("c", "still-in-the-game")] }).success).toBe(false);
     }
-    expect(adj.safeParse({ options: [opt("a", "physics-of-wealth"), opt("b", "expensive-tuition"), opt("c", "life-by-design")] }).success).toBe(true);
+    expect(adj.safeParse({ options: [opt("a", "physics-of-wealth"), opt("b", "still-in-the-game"), opt("c", "space-to-think")] }).success).toBe(true);
   });
   it("same-recipe requires message equal to the source message", () => {
     expect(same.safeParse({ options: [opt("a", "physics-of-wealth"), opt("b"), opt("c")] }).success).toBe(false);
@@ -47,7 +47,7 @@ describe("recreateOutputSchema", () => {
   it("same-recipe with a blank or none source accepts any canon message or none", () => {
     for (const src of ["", "none"]) {
       const s = recreateOutputSchema("same-recipe", src);
-      expect(s.safeParse({ options: [opt("a", "none"), opt("b", "physics-of-wealth"), opt("c", "expensive-tuition")] }).success).toBe(true);
+      expect(s.safeParse({ options: [opt("a", "none"), opt("b", "physics-of-wealth"), opt("c", "still-in-the-game")] }).success).toBe(true);
       expect(s.safeParse({ options: [opt("a", "nonsense"), opt("b"), opt("c")] }).success).toBe(false);
     }
   });
@@ -67,7 +67,7 @@ describe("recreateToolSchema", () => {
 const source: RecreateSource = {
   hook_type: "question",
   onscreen_text: "repeats-hook",
-  message: "freedom-paradox",
+  message: "w2-advantage",
   topic: "",
   cta_type: "follow",
   post_style: "talking-head-text",
@@ -90,12 +90,12 @@ describe("renderRecreateTurn", () => {
   it("names the mode rule and the source hook", () => {
     const t = renderRecreateTurn({ ...base, mode: "same-recipe" });
     expect(t).toContain("Keep the hook type question");
-    expect(t).toContain("freedom-paradox");
+    expect(t).toContain("w2-advantage");
     expect(t).toContain("Do you have a system or are you winging it?");
   });
   it("adjacent asks for a different canon message per option", () => {
     const t = renderRecreateTurn({ ...base, mode: "adjacent" });
-    expect(t).toContain("other than freedom-paradox");
+    expect(t).toContain("other than w2-advantage");
   });
   it("same-recipe frees the topic and message when the source has none", () => {
     const t = renderRecreateTurn({ ...base, mode: "same-recipe", source: { ...source, message: "none" } });

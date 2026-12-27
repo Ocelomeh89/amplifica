@@ -14,7 +14,7 @@ const idea = (id: string): GatingIdea => ({
   outline: [{ beat: "one", note: "n1" }, { beat: "two", note: "n2" }, { beat: "three", note: "" }],
   gate_attempts: 0,
 });
-const pass = { verdict: "pass", reader: "stephen", pillar: "expensive-tuition", amplifica_pillar: "the-numbers", failed: [] };
+const pass = { verdict: "pass", reader: "stephen", pillar: "still-in-the-game", amplifica_pillar: "the-numbers", failed: [] };
 const fail = { verdict: "fail", reader: null, pillar: null, amplifica_pillar: null, failed: [{ item: "reader", reason: "Nobody." }] };
 const caller = (responses: unknown[]): ToolCaller => ({
   async call() {
@@ -99,7 +99,7 @@ describe("idea fields", () => {
 
 describe("runGateSweep topic", () => {
   it("a pass writes the gate's topic onto the idea", async () => {
-    const db = fakeGateDb([idea("a")], [{ slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "expensive-tuition" }]);
+    const db = fakeGateDb([idea("a")], [{ slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "still-in-the-game" }]);
     await runGateSweep(db, caller([{ ...pass, topic: "concentration-risk" }]), { limit: 10, timeLeft: forever });
     expect(db.rows[0]).toMatchObject({ status: "inbox", topic: "concentration-risk" });
   });

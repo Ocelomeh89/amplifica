@@ -9,30 +9,30 @@ import { fromJson, isOneOf, mapKeys } from "@/shared/guards";
 // Everything the engine produces is Amplifica: the personal test in full, then the Amplifica layer.
 
 export const PILLARS = [
-  { slug: "freedom-paradox", name: "The Freedom Paradox", question: "What does it really mean to be free?" },
-  { slug: "expensive-tuition", name: "Expensive Tuition", question: "What does failure teach us that success cannot?" },
-  { slug: "physics-of-wealth", name: "The Physics of Wealth", question: "What happens when we stop guessing and start thinking systematically?" },
   { slug: "w2-advantage", name: "The W-2 Advantage", question: "What if your paycheck isn't the thing holding you back?" },
-  { slug: "life-by-design", name: "Life by Design", question: "For what are we building this wealth?" },
+  { slug: "physics-of-wealth", name: "The Physics of Wealth", question: "What happens when we stop guessing and start modeling?" },
+  { slug: "space-to-think", name: "Space to Think", question: "What would you work on if you had room to think?" },
+  { slug: "still-in-the-game", name: "Still in the Game", question: "What do you do next when the plan breaks?" },
 ] as const;
+/** Pillars retired 2026-12-06: valid on old posts, never written again. */
+export const RETIRED_PILLAR_SLUGS = ["freedom-paradox", "expensive-tuition", "life-by-design"] as const;
 export const PILLAR_SLUGS = PILLARS.map((p) => p.slug);
 export type PillarSlug = (typeof PILLARS)[number]["slug"];
 
 // The seed topics under each pillar, from "Topics" in the vault note C - Writing/Brand Content Pillars
 // (labels verbatim). A post and an idea each carry one topic slug; the tagging routine and the gate can add
-// a label (content_topics) when none fits. Migration 0021 seeds the same list.
+// a label (content_topics) when none fits. Migrations 0021 and 0027 seed the same list.
 export type TopicSeed = { slug: string; label: string };
 export const PILLAR_TOPICS: Record<PillarSlug, TopicSeed[]> = {
-  "freedom-paradox": [
+  "w2-advantage": [
+    { slug: "successful-but-unfulfilled", label: "A successful career can still feel unfulfilling" },
+    { slug: "burnout-vs-ambition", label: "Professional burnout versus entrepreneurial ambition" },
+    { slug: "predictable-income", label: "Why predictable income supports long-term investing" },
+    { slug: "lifestyle-inflation", label: "How lifestyle inflation affects career flexibility" },
     { slug: "leaving-a-career-path", label: "The psychological difficulty of abandoning a career path" },
     { slug: "success-without-fulfillment", label: "Why conventional success doesn't necessarily produce fulfillment" },
-    { slug: "adaptability-over-certainty", label: "Why adaptability can be more valuable than certainty" },
     { slug: "corporate-dependence", label: "The hidden dependencies created by corporate employment" },
-  ],
-  "expensive-tuition": [
-    { slug: "concentration-risk", label: "The dangers of concentrating wealth in a single asset, institution or job" },
-    { slug: "rebuilding-confidence", label: "Rebuilding confidence after financial setbacks" },
-    { slug: "urgency-to-recover", label: "Why urgency to recover losses leads to poor decisions" },
+    { slug: "everyday-optionality", label: "Financial optionality in everyday life" },
   ],
   "physics-of-wealth": [
     { slug: "investing-capacity-vs-net-worth", label: "The difference between investing capacity and net worth" },
@@ -41,17 +41,19 @@ export const PILLAR_TOPICS: Record<PillarSlug, TopicSeed[]> = {
     { slug: "capital-deployment-cycles", label: "Capital deployment cycles" },
     { slug: "advice-by-the-numbers", label: "Popular investing advice broken down through numbers and practical examples" },
   ],
-  "w2-advantage": [
-    { slug: "successful-but-unfulfilled", label: "A successful career can still feel unfulfilling" },
-    { slug: "burnout-vs-ambition", label: "Professional burnout versus entrepreneurial ambition" },
-    { slug: "predictable-income", label: "Why predictable income supports long-term investing" },
-    { slug: "lifestyle-inflation", label: "How lifestyle inflation affects career flexibility" },
+  "space-to-think": [
+    { slug: "time-blocks-and-routines", label: "Time blocks and weekly routines" },
+    { slug: "focus-when-distracted", label: "Focus when you're easily distracted" },
+    { slug: "ai-gives-time-back", label: "How AI gives time back in a normal week" },
+    { slug: "planning-vs-the-present", label: "Balancing long-term planning with enjoying the present" },
   ],
-  "life-by-design": [
-    { slug: "everyday-optionality", label: "Financial optionality in everyday life" },
+  "still-in-the-game": [
+    { slug: "concentration-risk", label: "The dangers of concentrating wealth in a single asset, institution or job" },
+    { slug: "rebuilding-confidence", label: "Rebuilding confidence after financial setbacks" },
+    { slug: "urgency-to-recover", label: "Why urgency to recover losses leads to poor decisions" },
     { slug: "money-and-anxiety", label: "Why money doesn't automatically eliminate anxiety" },
     { slug: "rebuilding-after-transitions", label: "Rebuilding after major personal transitions" },
-    { slug: "planning-vs-the-present", label: "Balancing long-term planning with enjoying the present" },
+    { slug: "adaptability-over-certainty", label: "Why adaptability can be more valuable than certainty" },
   ],
 };
 
@@ -97,7 +99,7 @@ export type GateItem = (typeof GATE_ITEMS)[number]["item"];
 export const VERIFIED_FIGURES = [
   "Miguel's business acquisition loss was nearly $1 million (not over $1 million, not two losses; not a completed comeback).",
   "$100,000 in debt reduction (self-reported).",
-  "Investment payments nearing $10,000/month, excluding personal savings and including returned principal; retained for debt repayment and reinvestment, not household income, profit or investment return.",
+  "Miguel's own investment payments of about $6,300/month as of October 2026, excluding personal savings and including returned principal; retained for debt repayment and reinvestment, not household income, profit or investment return.",
   "A member's plan to repay debt in under 3 years is a projection, not a realized or universal result.",
   "Jackie's $14,000 in payments and $2,000 from salary illustrate a funding mix only, not profit or proof contributions can stop.",
   "The ongoing routine is about 30 minutes/week (2 hours/month); setup, learning and due diligence are separate.",
@@ -119,7 +121,7 @@ endorse outdated source claims in generated copy.
   $1 million or two business losses. Do not combine it with other historical
   losses. Do not present a completed comeback.
 - His self-reported progress is $100,000 in debt reduction and investment
-  payments nearing $10,000/month, excluding personal savings and including
+  payments of about $6,300/month as of October 2026, excluding personal savings and including
   returned principal. All payments are retained for debt repayment/reinvestment,
   not household income, profit, or investment return. Keep these qualifiers with
   any use of the figures; omit a figure if the format cannot carry its context.

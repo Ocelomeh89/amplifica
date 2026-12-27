@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { IDEA_STATUSES } from "@/features/content/engine/types";
-import { PILLAR_SLUGS } from "@/features/content/engine/brand";
 
 describe("0020_content_brand_gate.sql", () => {
   const sql = readFileSync("supabase/migrations/0020_content_brand_gate.sql", "utf8");
@@ -28,7 +27,7 @@ describe("0020_content_brand_gate.sql", () => {
 
   it("post message allows the pillars and keeps the old canon values for history", () => {
     const list = listAfter("add constraint content_posts_message_check") ?? [];
-    for (const p of PILLAR_SLUGS) expect(list).toContain(p);
+    for (const p of ["freedom-paradox", "expensive-tuition", "physics-of-wealth", "w2-advantage", "life-by-design"]) expect(list).toContain(p);
     for (const old of ["", "none", "velocity", "scoreboard", "forced-sale"]) expect(list).toContain(old);
   });
 });

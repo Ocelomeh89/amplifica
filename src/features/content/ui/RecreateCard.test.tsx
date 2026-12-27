@@ -42,9 +42,9 @@ describe("RecreateCard", () => {
   });
 
   it("adjacent options show their message as a chip", () => {
-    render(<RecreateCard item={{ ...base, mode: "adjacent", options: base.options.map((o, i) => ({ ...o, message: i === 0 ? "physics-of-wealth" : "expensive-tuition" })) }} />);
+    render(<RecreateCard item={{ ...base, mode: "adjacent", options: base.options.map((o, i) => ({ ...o, message: i === 0 ? "physics-of-wealth" : "still-in-the-game" })) }} />);
     expect(screen.getByText("The Physics of Wealth")).toBeInTheDocument();
-    expect(screen.getAllByText("Expensive Tuition")).toHaveLength(2);
+    expect(screen.getAllByText("Still in the Game")).toHaveLength(2);
   });
 
   it("shows the source thumbnail and the mode label", () => {

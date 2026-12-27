@@ -437,7 +437,7 @@ describe("the brand gate on briefs", () => {
 
   it("a pillar mismatch fails the brief", async () => {
     const f = fakeDb({ ideas: [idea("i1"), idea("i2")] });
-    const mismatch = { verdict: "pass", reader: "daniel", pillar: "life-by-design", amplifica_pillar: "the-numbers", failed: [] };
+    const mismatch = { verdict: "pass", reader: "daniel", pillar: "space-to-think", amplifica_pillar: "the-numbers", failed: [] };
     const c = gatePassing<ToolCaller>({ call: async () => ({ briefs: [brief(1), brief(2)] }) }, { H1: mismatch });
     expect(await generateDaily(f.db, c, NOW)).toEqual({ made: 1, error: null });
     expect(f.experiments.map((e) => e.slot)).toEqual([2]);

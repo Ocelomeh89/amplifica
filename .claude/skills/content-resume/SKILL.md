@@ -28,5 +28,5 @@ description: Pick the content engine build back up. Use when Miguel says "/conte
    (`~/.claude/skills/brand-writing/SKILL.md`) and the vault note `C - Writing/Brand Content Pillars`.
    The brand gate (`data/gate/brand-gate.ts`, standard in `engine/brand.ts`) now checks every idea. Any new
    build that produces, rewrites or ranks content must go through `gatePiece` or `gateOptions`, never
-   around them. Pillars are the five slugs in `engine/brand.ts` (`PILLAR_SLUGS`). When the skill
+   around them. Pillars are the four slugs in `engine/brand.ts` (`PILLAR_SLUGS`). When the skill
    changes, update `engine/brand.ts` with it.

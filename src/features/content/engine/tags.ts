@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PILLAR_SLUGS, pillarName } from "./brand";
+import { PILLAR_SLUGS, RETIRED_PILLAR_SLUGS, pillarName } from "./brand";
 import { isOneOf, keysOf, mapKeys } from "@/shared/guards";
 
 // The six choices Miguel makes on a post, as values the tagging routine, the
@@ -21,8 +21,9 @@ export const HOOK_TYPES = [
 export const ONSCREEN_TEXT = ["repeats-hook", "adds-to-hook", "none"] as const;
 /** A post's message is its personal brand pillar (brand gate, 2026-11-10). */
 export const MESSAGES = [...PILLAR_SLUGS, "none"] as const;
-/** The old canon arguments: kept on history and hand-locked tags, never written again. */
+/** The retired pillars and the old canon arguments: kept on history and hand-locked tags, never written again. */
 export const LEGACY_MESSAGES = [
+  ...RETIRED_PILLAR_SLUGS,
   "scoreboard",
   "velocity",
   "dollars-not-yourself",

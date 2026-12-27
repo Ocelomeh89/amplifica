@@ -17,7 +17,7 @@ const data = (over: Partial<ReviewData> = {}): ReviewData => ({
   tiles: { views: { total: 48200, usual: 34000, multiple: 1.4 }, saves: { total: 212, usual: 230, multiple: 0.9 }, shares: { total: 96, usual: 80, multiple: 1.2 }, follows: { total: null, usual: null, multiple: null } },
   worked: [post()], didnt: [post({ id: "p2", title: "How an amortized payment works", views: 1100, n_views: 0.2, second: null, early: false, why: "No clear reason." })],
   usual: [{ id: "p3", title: "A usual one" }], too_early: [{ id: "p4", title: "Sunday's post" }],
-  pillars: [{ pillar: "w2-advantage", posts: 2, median_multiple: 2.5 }, { pillar: "freedom-paradox", posts: 0, median_multiple: null }],
+  pillars: [{ pillar: "w2-advantage", posts: 2, median_multiple: 2.5 }, { pillar: "space-to-think", posts: 0, median_multiple: null }],
   gate: { checked: 14, passed: 9, rewritten: 2, failed: 3, failures: [{ id: "i1", title: "What actually happens before a foreclosure", format: "reel", reasons: ["Plain words: \"Note seller\" is never explained."] }] },
   untagged: 0, why: "ok", ...over,
 });
@@ -72,11 +72,11 @@ describe("ReviewPage", () => {
     expect(screen.getByText(/2 suggestions wait for your answer/)).toBeInTheDocument();
   });
 
-  it("lists all five pillars, with a dash for one with no post", () => {
+  it("lists all four pillars, with a dash for one with no post", () => {
     render(<ReviewPage {...props()} />);
     expect(screen.getByText("The W-2 Advantage")).toBeInTheDocument();
-    expect(screen.getByText("The Freedom Paradox").parentElement?.textContent).toContain("0 posts · —");
-    expect(screen.getByText("Life by Design")).toBeInTheDocument();
+    expect(screen.getByText("Space to Think").parentElement?.textContent).toContain("0 posts · —");
+    expect(screen.getByText("Still in the Game")).toBeInTheDocument();
   });
 
   it("the newest week shows the live gate failures with Archive", () => {

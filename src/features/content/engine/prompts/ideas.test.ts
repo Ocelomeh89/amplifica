@@ -50,7 +50,7 @@ describe("BRAND_FACTS (the 2026-09-20 positioning's facts)", () => {
     expect(BRAND_FACTS).toMatch(/business acquisition loss was nearly \$1 million, not over\s+\$1 million or two business losses/);
     expect(BRAND_FACTS).toContain("Do not present a completed comeback");
     expect(BRAND_FACTS).toContain("self-reported progress is $100,000 in debt reduction");
-    expect(BRAND_FACTS).toMatch(/payments nearing \$10,000\/month, excluding personal savings and including\s+returned principal/);
+    expect(BRAND_FACTS).toMatch(/payments of about \$6,300\/month as of October 2026, excluding personal savings and including\s+returned principal/);
     expect(BRAND_FACTS).toContain("All payments are retained for debt repayment/reinvestment");
     expect(BRAND_FACTS).toContain("not household income, profit, or investment return");
     expect(BRAND_FACTS).toMatch(/Keep these qualifiers with\s+any use of the figures/);

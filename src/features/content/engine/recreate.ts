@@ -28,7 +28,7 @@ export const MODE_LABEL: Record<RecreateMode, string> = {
 export type RecreateOption = { hook: string; angle: string; topic: string; message: string; gate?: GateResult };
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-// An old canon message counts as no message: options can only carry the five pillars now.
+// An old canon message counts as no message: options can only carry the four pillars now.
 const blankOrNone = (m: string) => m === "" || m === "none" || (LEGACY_MESSAGES as readonly string[]).includes(m);
 
 const optionSchema = z.object({

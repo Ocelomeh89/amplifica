@@ -156,7 +156,7 @@ describe("runProposal", () => {
 
   it("a gate pillar that differs from the held pillar drops the test", async () => {
     const db = ideasDb({ hook_type: ["ranking"] });
-    const t = await run(db, script([card("Ranking hook", "Question hook")], (text) => (text.includes("Question hook") ? { ...pass, pillar: "freedom-paradox" } : undefined)));
+    const t = await run(db, script([card("Ranking hook", "Question hook")], (text) => (text.includes("Question hook") ? { ...pass, pillar: "physics-of-wealth" } : undefined)));
     expect(t?.status).toBe("failed");
     expect(t?.dropped).toHaveLength(1);
   });
@@ -196,7 +196,7 @@ describe("runProposal", () => {
 
   it("after three dropped tests the run stops and says so", async () => {
     const db = ideasDb({ hook_type: ["ranking", "warning", "identity", "promise"] });
-    const t = await run(db, script([card("One", "Two")], () => ({ ...pass, pillar: "freedom-paradox" })));
+    const t = await run(db, script([card("One", "Two")], () => ({ ...pass, pillar: "physics-of-wealth" })));
     expect(t).toMatchObject({ status: "failed", error: "Three proposed tests did not meet the brand standard. Nothing was proposed." });
     expect(t?.dropped).toHaveLength(3);
   });

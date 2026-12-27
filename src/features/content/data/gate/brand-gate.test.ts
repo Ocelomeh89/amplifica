@@ -130,7 +130,7 @@ describe("gateOptions", () => {
 describe("the gate's topic", () => {
   const topics = [
     { slug: "predictable-income", label: "Why predictable income supports long-term investing", pillar: "w2-advantage" },
-    { slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "expensive-tuition" },
+    { slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "still-in-the-game" },
   ];
 
   it("a pass keeps a topic listed under the gate's pillar", async () => {

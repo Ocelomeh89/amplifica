@@ -5,10 +5,10 @@ import type { Topic } from "../topics";
 
 const TOPICS: Topic[] = [
   { slug: "predictable-income", label: "Why predictable income supports long-term investing", pillar: "w2-advantage" },
-  { slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "expensive-tuition" },
+  { slug: "concentration-risk", label: "The dangers of concentrating wealth", pillar: "still-in-the-game" },
 ];
 const ideas = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ id: `i${i + 1}`, title: `Title ${i + 1}`, hook: `Hook ${i + 1}`, pillar: i % 2 === 0 ? "w2-advantage" : "expensive-tuition", created_at: `2026-10-01T00:${String(i).padStart(2, "0")}:00Z` }));
+  Array.from({ length: n }, (_, i) => ({ id: `i${i + 1}`, title: `Title ${i + 1}`, hook: `Hook ${i + 1}`, pillar: i % 2 === 0 ? "w2-advantage" : "still-in-the-game", created_at: `2026-10-01T00:${String(i).padStart(2, "0")}:00Z` }));
 
 function fakeDb(n: number) {
   const rows = ideas(n);

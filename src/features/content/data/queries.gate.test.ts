@@ -53,7 +53,7 @@ describe("loadPillarBalance", () => {
     });
     const b = await loadPillarBalance(client, "u1", new Date("2026-11-10T15:00:00Z"));
     expect(b["w2-advantage"]).toBe(2);
-    expect(b["life-by-design"]).toBe(0);
+    expect(b["space-to-think"]).toBe(0);
   });
 });
 
