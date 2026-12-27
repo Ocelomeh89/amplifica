@@ -106,49 +106,47 @@ const inWeek = (postedAt: string, weekStart: string, asOf: Date) => {
  * Instagram posts from the week, every media type, sorted into worked (Promising, Viral), didn't (Lagging),
  * about usual (Normal) and too early to call (Pending, or no status). `early` marks a post under 7 days old.
  */
-export function weekPosts(
-  posts: WeekPostInput[],
-  scores: Map<string, PostScore>,
-  normalized: NormalizedPost[],
-  weekStart: string,
-  asOf: Date
-): { worked: ReviewPost[]; didnt: ReviewPost[]; usual: { id: string; title: string }[]; too_early: { id: string; title: string }[] } {
+/** Saves or shares, whichever did better against usual; saves on a tie. */
+function secondFigure(n: NormalizedPost | undefined): ReviewPost["second"] {
+  const figures = (["saves", "shares"] as const).flatMap((metric) => {
+    const multiple = n?.[`n_${metric}`] ?? null;
+    return multiple === null ? [] : [{ metric, value: Number(n?.metrics[metric] ?? 0), multiple }];
+  });
+  return figures.sort((a, b) => b.multiple - a.multiple)[0] ?? null;
+}
+
+type Titled = { id: string; title: string };
+type WeekPosts = { worked: ReviewPost[]; didnt: ReviewPost[]; usual: Titled[]; too_early: Titled[] };
+const SECTION: Partial<Record<PostScore["status"] & string, keyof WeekPosts>> = { Viral: "worked", Promising: "worked", Lagging: "didnt", Normal: "usual" };
+
+export function weekPosts(posts: WeekPostInput[], scores: Map<string, PostScore>, normalized: NormalizedPost[], weekStart: string, asOf: Date): WeekPosts {
   const norm = new Map(normalized.map((n) => [n.id, n]));
-  const out = { worked: [] as ReviewPost[], didnt: [] as ReviewPost[], usual: [] as { id: string; title: string }[], too_early: [] as { id: string; title: string }[] };
-  for (const p of posts) {
-    if (p.platform !== "instagram" || !inWeek(p.posted_at, weekStart, asOf)) continue;
-    const s = scores.get(p.id);
-    const title = postTitle(p);
-    const status = s?.status ?? null;
-    if (status === "Normal") out.usual.push({ id: p.id, title });
-    else if (status !== "Promising" && status !== "Viral" && status !== "Lagging") out.too_early.push({ id: p.id, title });
-    else {
-      const n = norm.get(p.id);
-      const saves = n?.n_saves ?? null;
-      const shares = n?.n_shares ?? null;
-      let second: ReviewPost["second"] = null;
-      if (saves !== null || shares !== null) {
-        const useShares = shares !== null && (saves === null || shares > saves);
-        const metric = useShares ? "shares" : "saves";
-        second = { metric, value: Number(n?.metrics[metric] ?? 0), multiple: (useShares ? shares : saves) as number };
-      }
+  const placed = posts
+    .filter((p) => p.platform === "instagram" && inWeek(p.posted_at, weekStart, asOf))
+    .map((p) => {
+      const s = scores.get(p.id);
       const post: ReviewPost = {
         id: p.id,
-        title,
+        title: postTitle(p),
         url: p.url,
         media_type: p.media_type,
         views: s?.views ?? null,
         n_views: s?.multiplier.n_views ?? null,
-        second,
+        second: secondFigure(norm.get(p.id)),
         early: asOf.getTime() - new Date(p.posted_at).getTime() < EARLY_READ_DAYS * DAY,
         why: "",
       };
-      (status === "Lagging" ? out.didnt : out.worked).push(post);
-    }
-  }
-  out.worked.sort((a, b) => (b.n_views ?? 0) - (a.n_views ?? 0));
-  out.didnt.sort((a, b) => (a.n_views ?? 0) - (b.n_views ?? 0));
-  return out;
+      return { section: (s?.status && SECTION[s.status]) ?? "too_early", post };
+    });
+  const inSection = (section: keyof WeekPosts) => placed.filter((p) => p.section === section).map((p) => p.post);
+  const titles = (section: keyof WeekPosts) => inSection(section).map(({ id, title }) => ({ id, title }));
+  const views = (p: ReviewPost) => p.n_views ?? 0;
+  return {
+    worked: inSection("worked").sort((a, b) => views(b) - views(a)),
+    didnt: inSection("didnt").sort((a, b) => views(a) - views(b)),
+    usual: titles("usual"),
+    too_early: titles("too_early"),
+  };
 }
 
 type Series = { posted_at: string; series: SeriesPoint[] }[];
@@ -247,20 +245,22 @@ type GateIdea = { id: string; title: string; format: string; status: string; gat
 type GateShape = { result?: { verdict?: string; failed?: { item: string; reason: string }[] }; rewritten?: boolean; checked_at?: string; error?: string };
 
 /** Ideas the brand gate checked in [from, to): passed as written, passed after a rewrite, failed (with reasons). */
+function failureReasons(g: GateShape | null): string[] {
+  const reasons = (g?.result?.failed ?? []).map((f) => `${gateItemLabel(f.item)}: ${f.reason}`);
+  return reasons.length === 0 && g?.error ? [g.error] : reasons;
+}
+
 export function gateWeek(ideas: GateIdea[], from: Date, to: Date): GateWeek {
   const out: GateWeek = { checked: 0, passed: 0, rewritten: 0, failed: 0, failures: [] };
-  for (const i of ideas) {
-    const g = (i.gate ?? null) as GateShape | null;
-    const at = g?.checked_at ? new Date(g.checked_at).getTime() : NaN;
-    if (Number.isNaN(at) || at < from.getTime() || at >= to.getTime()) continue;
+  for (const { id, title, format, status, gate } of ideas) {
+    const g = (gate ?? null) as GateShape | null;
+    const at = Date.parse(g?.checked_at ?? "");
+    if (!(at >= from.getTime() && at < to.getTime())) continue;
     out.checked += 1;
-    if (g?.result?.verdict === "pass" && i.status !== "gate_failed") {
-      if (g.rewritten) out.rewritten += 1;
-      else out.passed += 1;
-    } else {
+    if (g?.result?.verdict === "pass" && status !== "gate_failed") out[g.rewritten ? "rewritten" : "passed"] += 1;
+    else {
       out.failed += 1;
-      const reasons = (g?.result?.failed ?? []).map((f) => `${gateItemLabel(f.item)}: ${f.reason}`);
-      out.failures.push({ id: i.id, title: i.title, format: i.format, reasons: reasons.length > 0 ? reasons : g?.error ? [g.error] : [] });
+      out.failures.push({ id, title, format, reasons: failureReasons(g) });
     }
   }
   return out;

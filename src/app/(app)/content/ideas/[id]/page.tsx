@@ -12,6 +12,43 @@ import GateCheck from "@/features/content/ui/GateCheck";
 import Card from "@/shared/ui/Card";
 import { fmtDate } from "@/shared/format";
 
+type IdeaContext = Awaited<ReturnType<typeof loadIdeaContext>>;
+
+function StatusCard({ idea, post }: { idea: NonNullable<Awaited<ReturnType<typeof loadIdea>>>; post: IdeaContext["post"] }) {
+  return (
+    <Card title="Status">
+      <dl className="text-sm grid grid-cols-2 gap-2">
+        <dt className="text-sub">Status</dt><dd>{idea.status}{idea.queue_rank ? ` (rank ${idea.queue_rank})` : ""}</dd>
+        <dt className="text-sub">Batch</dt><dd>{idea.batch_date}</dd>
+        {idea.feedback_reason && (<><dt className="text-sub">Pass reason</dt><dd>{idea.feedback_reason}</dd></>)}
+        {idea.hook_alt && (<><dt className="text-sub">Trial hook</dt><dd>{idea.hook_alt}</dd></>)}
+        {post && (
+          <>
+            <dt className="text-sub">Posted</dt>
+            <dd>
+              <a href={post.url} target="_blank" rel="noreferrer" className="text-purple hover:underline">{post.platform}</a>
+              {" "}{fmtDate(post.posted_at)}
+            </dd>
+          </>
+        )}
+      </dl>
+    </Card>
+  );
+}
+
+function SourceCard({ source }: { source: NonNullable<IdeaContext["source"]> }) {
+  const name = source.title || source.external_id;
+  return (
+    <Card title="Source">
+      <div className="text-sm flex items-center gap-2">
+        <span className="text-[10px] uppercase text-sub">{source.kind}</span>
+        {source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="text-purple hover:underline">{name}</a> : <span>{name}</span>}
+        {source.occurred_at && <span className="text-sub text-xs">{fmtDate(source.occurred_at)}</span>}
+      </div>
+    </Card>
+  );
+}
+
 export default async function ContentIdeaPage({ params }: { params: { id: string } }) {
   const { supabase, user } = await requireContentOwner();
 
@@ -43,23 +80,7 @@ export default async function ContentIdeaPage({ params }: { params: { id: string
 
       <GateCheck gate={idea.gate} original={idea.gate_original} />
 
-      <Card title="Status">
-        <dl className="text-sm grid grid-cols-2 gap-2">
-          <dt className="text-sub">Status</dt><dd>{idea.status}{idea.queue_rank ? ` (rank ${idea.queue_rank})` : ""}</dd>
-          <dt className="text-sub">Batch</dt><dd>{idea.batch_date}</dd>
-          {idea.feedback_reason && (<><dt className="text-sub">Pass reason</dt><dd>{idea.feedback_reason}</dd></>)}
-          {idea.hook_alt && (<><dt className="text-sub">Trial hook</dt><dd>{idea.hook_alt}</dd></>)}
-          {post && (
-            <>
-              <dt className="text-sub">Posted</dt>
-              <dd>
-                <a href={post.url} target="_blank" rel="noreferrer" className="text-purple hover:underline">{post.platform}</a>
-                {" "}{fmtDate(post.posted_at)}
-              </dd>
-            </>
-          )}
-        </dl>
-      </Card>
+      <StatusCard idea={idea} post={post} />
 
       <Card title="Draft">
         <DraftPanel ideaId={idea.id} status={idea.status} draft={draft} obsidianPath={idea.obsidian_path} />
@@ -71,19 +92,7 @@ export default async function ContentIdeaPage({ params }: { params: { id: string
         </Card>
       )}
 
-      {source && (
-        <Card title="Source">
-          <div className="text-sm flex items-center gap-2">
-            <span className="text-[10px] uppercase text-sub">{source.kind}</span>
-            {source.url ? (
-              <a href={source.url} target="_blank" rel="noreferrer" className="text-purple hover:underline">{source.title || source.external_id}</a>
-            ) : (
-              <span>{source.title || source.external_id}</span>
-            )}
-            {source.occurred_at && <span className="text-sub text-xs">{fmtDate(source.occurred_at)}</span>}
-          </div>
-        </Card>
-      )}
+      {source && <SourceCard source={source} />}
 
       {mates.length > 0 && (
         <Card title="Same recording">
