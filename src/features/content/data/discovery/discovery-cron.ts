@@ -1,6 +1,7 @@
 import { TODAY_MIN_SECONDS } from "../today/today";
 import { advanceDiscovery, type DiscoveryDb, type DiscoveryReport, type OwnCount } from "./discovery";
 import type { ApifyClient } from "../pulls/apify";
+import { messageOf } from "@/shared/guards";
 
 // The discovery step of the daily metrics cron, after the competitor step and before Today: collect
 // finished Apify runs and start the next one. No Claude call here: judging runs behind the endpoint,
@@ -8,8 +9,6 @@ import type { ApifyClient } from "../pulls/apify";
 
 /** What the Today tail keeps for itself, plus this step's own time. */
 export const DISCOVERY_CRON_SECONDS = 30;
-
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 export async function runDiscoveryCron(a: {
   db: DiscoveryDb;
@@ -23,6 +22,6 @@ export async function runDiscoveryCron(a: {
   try {
     return await advanceDiscovery(a.db, a.apifyFor(), null, { now: a.now, force: a.force, own: await a.own(), trigger: "cron", timeLeft: a.timeLeft });
   } catch (e) {
-    return { error: message(e) };
+    return { error: messageOf(e) };
   }
 }

@@ -14,7 +14,6 @@ export type TestKind = (typeof TEST_KINDS)[number];
 export type TestVariable = (typeof TEST_VARIABLES)[number];
 export type TestStatus = (typeof TEST_STATUSES)[number];
 export type TestVerdict = (typeof TEST_VERDICTS)[number];
-export type TestTrigger = (typeof TEST_TRIGGERS)[number];
 export type VersionLabel = "a" | "b";
 
 // ---- The numbers that decide a test (constants, spec Decisions 5 to 7) ----
@@ -33,7 +32,6 @@ export const STALE_PROPOSING_MINUTES = 10;
 export const MAX_DROPPED = 3;
 export const DOUBLE_DOWN_MIN_WEEKS = 4;
 export const PAIR_REPEAT_DAYS = 90;
-export const LINK_WINDOW_DAYS = 7;
 export const PROMOTE_LINE = "Worth sharing to your followers.";
 
 const DAY = 86_400_000;
@@ -108,12 +106,12 @@ export function outcomesOf(t: {
  * `mode` is how a version gets its reading: "numbers" (typed from Instagram, while a Trial Reel is not in the
  * pull) or "link" (a post picked from the pull).
  */
-export function owesOf(linked: 0 | 1 | 2, mode: "numbers" | "link" = "numbers", missing?: "A" | "B"): string[] {
+export function owesOf(linked: number, mode: "numbers" | "link" = "numbers", missing?: "A" | "B"): string[] {
   if (mode === "link") {
-    if (linked === 2) return ["Nothing. The result arrives a day after posting."];
+    if (linked >= 2) return ["Nothing. The result arrives a day after posting."];
     return linked === 0 ? ["Record and post both versions", "Link the two posts on the Tests page"] : ["Link the other version's post"];
   }
-  if (linked === 2) return ["Both numbers are in. Check them, then read the result."];
+  if (linked >= 2) return ["Both numbers are in. Check them, then read the result."];
   if (linked === 0) return ["Record and post both versions", "Type their numbers on the Tests page a day after posting"];
   return [`Type ${missing ? `version ${missing}` : "the other version"}'s numbers`];
 }

@@ -5,6 +5,7 @@ import { ingestSchema } from "@/features/content/engine/schema";
 import { ingestPayload } from "@/features/content/data/ingest";
 import { supabaseIngestDb } from "@/features/content/data/supabase-db";
 import { sweepInBackground } from "@/features/content/data/gate/gate-run";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 // The brand gate sweeps the batch after the response (waitUntil lives as long as the function).
@@ -40,6 +41,6 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     console.error("content ingest failed", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: messageOf(e) }, { status: 500 });
   }
 }

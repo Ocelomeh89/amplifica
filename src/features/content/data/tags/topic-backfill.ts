@@ -1,8 +1,7 @@
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
 import { PILLAR_SLUGS } from "@/features/content/engine/brand";
 import type { ToolCaller } from "../claude";
+import { queries, type Client } from "../db";
 import { loadTopics, type Topic } from "../topics";
 
 // One-time pass over ideas written before topics existed (Inbox and queued, topic empty). It only classifies:
@@ -64,6 +63,27 @@ function renderChunk(chunk: TopicCandidate[], topics: Topic[]): string {
   return `Topics (slug: label), by pillar:\n${list}\n\nIdeas:\n\n${ideas}\n\nReturn one pick per idea.`;
 }
 
+type Pick = { idea: TopicCandidate; slug: string | null };
+
+/** One call for a chunk of ideas. A slug that is not listed under the idea's pillar counts as none. */
+async function askTopics(caller: ToolCaller, chunk: TopicCandidate[], topics: Topic[]): Promise<Pick[]> {
+  const raw = await caller.call({
+    system: SYSTEM,
+    text: renderChunk(chunk, topics),
+    tool: { name: TOPIC_TOOL_NAME, description: "Record the topic of each idea.", schema: toolSchema },
+    maxTokens: 4000,
+  });
+  const picked = new Map(picksSchema.parse(raw).picks.map((p) => [p.id, p.topic]));
+  return chunk.map((idea) => ({ idea, slug: topics.find((t) => t.slug === picked.get(idea.id) && t.pillar === idea.pillar)?.slug ?? null }));
+}
+
+async function recordPick(db: TopicBackfillDb, r: TopicBackfillReport, { idea, slug }: Pick, dryRun: boolean): Promise<void> {
+  if (slug === null) r.none += 1;
+  else r.assigned += 1;
+  if (slug !== null && !dryRun) await db.setTopic(idea.id, slug);
+  if (r.samples.length < SAMPLES) r.samples.push({ id: idea.id, title: idea.title, topic: slug });
+}
+
 export async function runTopicBackfill(
   db: TopicBackfillDb,
   caller: ToolCaller,
@@ -78,26 +98,7 @@ export async function runTopicBackfill(
     const chunk = ideas.slice(k, k + TOPIC_CHUNK);
     r.checked += chunk.length;
     try {
-      const raw = await caller.call({
-        system: SYSTEM,
-        text: renderChunk(chunk, topics),
-        tool: { name: TOPIC_TOOL_NAME, description: "Record the topic of each idea.", schema: toolSchema },
-        maxTokens: 4000,
-      });
-      const parsed = picksSchema.parse(raw);
-      const picked = new Map(parsed.picks.map((p) => [p.id, p.topic]));
-      for (const idea of chunk) {
-        const slug = picked.get(idea.id) ?? null;
-        // A slug that is not listed under the idea's pillar counts as none.
-        const ok = slug !== null && topics.some((t) => t.slug === slug && t.pillar === idea.pillar);
-        if (ok) {
-          r.assigned += 1;
-          if (!a.dryRun) await db.setTopic(idea.id, slug);
-        } else {
-          r.none += 1;
-        }
-        if (r.samples.length < SAMPLES) r.samples.push({ id: idea.id, title: idea.title, topic: ok ? slug : null });
-      }
+      for (const pick of await askTopics(caller, chunk, topics)) await recordPick(db, r, pick, a.dryRun);
       if (!stalled) r.next_after = chunk[chunk.length - 1].created_at;
     } catch (e) {
       console.error("topic backfill: a chunk failed", e instanceof Error ? e.message : e);
@@ -108,25 +109,15 @@ export async function runTopicBackfill(
   return r;
 }
 
-export function supabaseTopicBackfillDb(client: SupabaseClient<Database>, userId: string): TopicBackfillDb {
+export function supabaseTopicBackfillDb(client: Client, userId: string): TopicBackfillDb {
+  const q = queries("topic backfill");
+  const ideas = () => client.from("content_ideas");
   return {
-    async candidates(limit, after) {
-      let q = client
-        .from("content_ideas")
-        .select("id, title, hook, pillar, created_at")
-        .eq("user_id", userId)
-        .in("status", ["inbox", "queued"])
-        .eq("topic", "")
-        .in("pillar", [...PILLAR_SLUGS]);
-      if (after) q = q.gt("created_at", after);
-      const { data, error } = await q.order("created_at", { ascending: true }).limit(limit);
-      if (error) throw new Error(`topic backfill candidates: ${error.message}`);
-      return data ?? [];
+    candidates(limit, after) {
+      const untopiced = ideas().select("id, title, hook, pillar, created_at").eq("user_id", userId).in("status", ["inbox", "queued"]).eq("topic", "").in("pillar", PILLAR_SLUGS);
+      return q.rows("candidates", (after ? untopiced.gt("created_at", after) : untopiced).order("created_at", { ascending: true }).limit(limit));
     },
     topics: () => loadTopics(client, userId),
-    async setTopic(id, slug) {
-      const { error } = await client.from("content_ideas").update({ topic: slug }).eq("id", id).eq("user_id", userId).eq("topic", "");
-      if (error) throw new Error(`topic backfill write: ${error.message}`);
-    },
+    setTopic: (id, slug) => q.run("write", ideas().update({ topic: slug }).eq("id", id).eq("user_id", userId).eq("topic", "")),
   };
 }

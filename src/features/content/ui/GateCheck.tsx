@@ -1,14 +1,15 @@
 import { GATE_ITEMS, amplificaPillarName, gateLine } from "@/features/content/engine/brand";
 import Card from "@/shared/ui/Card";
+import { fieldOf, fromJson } from "@/shared/guards";
 
 type Gate = { result: { verdict: string; reader: string | null; pillar: string | null; amplifica_pillar: string | null; failed: { item: string; reason: string }[] }; rewritten: boolean; checked_at: string };
 
 /** The brand gate's full check of one idea, on the idea page. */
 export default function GateCheck({ gate, original }: { gate: unknown; original: unknown }) {
-  const g = gate as Gate | null;
+  const g = fromJson<Gate | null>(gate);
   if (!g?.result) return null;
   const failed = new Map(g.result.failed.map((f) => [f.item, f.reason]));
-  const oldHook = (original as { hook?: unknown } | null)?.hook;
+  const oldHook = fieldOf(original, "hook");
   return (
     <Card title="Brand check">
       <p className="text-sm mb-2">

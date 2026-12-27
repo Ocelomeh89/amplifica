@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
+import { revalidateContent } from "@/features/content/data/action";
+import type { Client } from "@/features/content/data/db";
 import { anthropicIdeaGenerator } from "@/features/content/data/claude";
 import { buildContext } from "@/features/content/data/context";
 import { fetchPublicPage } from "@/features/content/data/found/fetch-page";
@@ -23,13 +22,25 @@ import { reviveFields } from "@/features/content/engine/unused";
 import { nextRank, ranksAfterMove, visibleQueue } from "@/features/content/engine/queue";
 import { externalIdFromUrl, platformFromUrl } from "@/features/content/engine/posts";
 import { FORMATS, type Format } from "@/features/content/engine/types";
+import { isOneOf } from "@/shared/guards";
 
 // Every action: owner gate, a query scoped to the user, revalidate the whole
 // /content tree. Writes carry .eq("user_id", user.id) on top of RLS.
 
-const revalidate = () => revalidatePath("/content", "layout");
 // Ideas the brand gate holds (waiting for a check, or failed) take no Like, Pass or Mark posted.
 const GATE_HELD = '("gating","gate_failed")';
+
+type OwnedRow = { supabase: Client; userId: string; id: string };
+
+/** The usual action: one write to the owner's row named by the form's `id`. Nothing happens without an id. */
+async function changeRow(formData: FormData, write: (row: OwnedRow) => PromiseLike<{ error: { message: string } | null }>): Promise<void> {
+  const { supabase, user } = await requireContentOwner();
+  const id = str(formData, "id");
+  if (!id) return;
+  const { error } = await write({ supabase, userId: user.id, id });
+  if (error) throw new Error(error.message);
+  revalidateContent();
+}
 
 export async function likeIdea(formData: FormData) {
   const { supabase, user } = await requireContentOwner();
@@ -57,7 +68,7 @@ export async function likeIdea(formData: FormData) {
     .from("content_ideas")
     .update({
       status: "queued",
-      queue_rank: nextRank((queued ?? []).map((q) => q.queue_rank)),
+      queue_rank: nextRank(queued.map((q) => q.queue_rank)),
       feedback_at: new Date().toISOString(),
       feedback_reason: null,
     })
@@ -68,7 +79,7 @@ export async function likeIdea(formData: FormData) {
   // Mirror to ClickUp. Awaited, because fire-and-forget work can be killed
   // after the response on Vercel; never throws.
   await syncQueuedIdeasToClickUp(supabase, user.id);
-  revalidate();
+  revalidateContent();
 }
 
 export async function passIdea(formData: FormData) {
@@ -95,43 +106,27 @@ export async function passIdea(formData: FormData) {
   } catch {
     /* the note is lost, the pass is not */
   }
-  revalidate();
+  revalidateContent();
 }
 
 export async function archiveIdea(formData: FormData) {
-  const { supabase, user } = await requireContentOwner();
-  const id = str(formData, "id");
-  if (!id) return;
-  const { error } = await supabase
-    .from("content_ideas")
-    .update({ status: "archived", queue_rank: null })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .neq("status", "gating");
-  if (error) throw new Error(error.message);
-  revalidate();
+  await changeRow(formData, ({ supabase, userId, id }) =>
+    supabase.from("content_ideas").update({ status: "archived", queue_rank: null }).eq("id", id).eq("user_id", userId).neq("status", "gating")
+  );
 }
 
 export async function reviveIdea(formData: FormData) {
-  const { supabase, user } = await requireContentOwner();
-  const id = str(formData, "id");
-  if (!id) return;
-  const { error } = await supabase
-    .from("content_ideas")
-    .update(reviveFields(new Date()))
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .in("status", ["inbox", "queued"]);
-  if (error) throw new Error(error.message);
-  revalidate();
+  await changeRow(formData, ({ supabase, userId, id }) =>
+    supabase.from("content_ideas").update(reviveFields(new Date())).eq("id", id).eq("user_id", userId).in("status", ["inbox", "queued"])
+  );
 }
 
 export async function moveIdea(formData: FormData) {
   const { supabase, user } = await requireContentOwner();
   const id = str(formData, "id");
   const direction = str(formData, "direction") === "up" ? "up" : "down";
-  const format = str(formData, "format") as Format;
-  if (!id || !FORMATS.includes(format)) return;
+  const format = str(formData, "format");
+  if (!id || !isOneOf(FORMATS, format)) return;
 
   const { data: ordered } = await supabase
     .from("content_ideas")
@@ -153,7 +148,48 @@ export async function moveIdea(formData: FormData) {
       .eq("user_id", user.id);
     if (error) throw new Error(error.message);
   }
-  revalidate();
+  revalidateContent();
+}
+
+type PostRef = { url: string; platform: NonNullable<ReturnType<typeof platformFromUrl>>; externalId: string };
+
+function postRef(url: string): PostRef | null {
+  const platform = platformFromUrl(url);
+  const externalId = platform ? externalIdFromUrl(url, platform) : "";
+  return platform && externalId ? { url, platform, externalId } : null;
+}
+
+type PostedIdea = { id: string; format: Format; hook: string; pillar: string; hook_type: string };
+
+/** Links the idea to its post row, or adds the row. The cron discovers posts with their true timestamp, so an existing row keeps its posted_at. */
+async function recordPost(supabase: Client, userId: string, idea: PostedIdea, { url, platform, externalId }: PostRef): Promise<{ message: string } | null> {
+  const { data: existing, error } = await supabase
+    .from("content_posts")
+    .select("id, tagged_at, tag_locks")
+    .eq("user_id", userId)
+    .eq("platform", platform)
+    .eq("external_id", externalId)
+    .maybeSingle();
+  if (error) return error;
+  const { hook_type } = idea;
+  const link = { idea_id: idea.id, hook_used: idea.hook, pillar: idea.pillar };
+  if (!existing) {
+    const row = { user_id: userId, ...link, hook_type, platform, external_id: externalId, url, format: idea.format, posted_at: new Date().toISOString() };
+    return (await supabase.from("content_posts").upsert(row, { onConflict: "user_id,platform,external_id" })).error;
+  }
+  // A hook type the tagging routine set, or Miguel corrected, is what the post did;
+  // the idea's is only what it planned. The plan stays readable through idea_id.
+  const keepHookType = existing.tagged_at !== null || existing.tag_locks.includes("hook_type");
+  return (await supabase.from("content_posts").update(keepHookType ? link : { ...link, hook_type }).eq("id", existing.id).eq("user_id", userId)).error;
+}
+
+/** Work that follows a recorded post: a failure is logged, never returned. */
+async function logged(what: string, work: Promise<unknown>): Promise<void> {
+  try {
+    await work;
+  } catch (e) {
+    console.error(`markPosted: could not ${what}`, e);
+  }
 }
 
 // Returns the error instead of throwing: a thrown message is replaced with a
@@ -161,12 +197,8 @@ export async function moveIdea(formData: FormData) {
 export async function markPosted(formData: FormData): Promise<{ error: string | null }> {
   const { supabase, user } = await requireContentOwner();
   const id = str(formData, "id");
-  const url = str(formData, "url").trim();
-  const platform = platformFromUrl(url);
-  const externalId = platform ? externalIdFromUrl(url, platform) : "";
-  if (!id || !platform || !externalId) {
-    return { error: "Paste a post URL from Instagram, YouTube, beehiiv, or X." };
-  }
+  const ref = postRef(str(formData, "url").trim());
+  if (!id || !ref) return { error: "Paste a post URL from Instagram, YouTube, beehiiv, or X." };
 
   const { data: idea } = await supabase
     .from("content_ideas")
@@ -177,90 +209,28 @@ export async function markPosted(formData: FormData): Promise<{ error: string | 
     .single();
   if (!idea) return { error: "Idea not found." };
 
-  // The cron discovers posts with their true timestamp; a later Mark posted
-  // only links the idea, so an existing row keeps its posted_at.
-  const { data: existing, error: findError } = await supabase
-    .from("content_posts")
-    .select("id, posted_at, hook_type, tagged_at, tag_locks")
-    .eq("user_id", user.id)
-    .eq("platform", platform)
-    .eq("external_id", externalId)
-    .maybeSingle();
-  if (findError) return { error: findError.message };
+  const postError = await recordPost(supabase, user.id, idea, ref);
+  if (postError) return { error: postError.message };
 
-  if (existing) {
-    // A hook type the tagging routine set, or Miguel corrected, is what the post did;
-    // the idea's is only what it planned. The plan stays readable through idea_id.
-    const keepHookType = existing.tagged_at !== null || (existing.tag_locks ?? []).includes("hook_type");
-    const { error: updateError } = await supabase
-      .from("content_posts")
-      .update({ idea_id: idea.id, hook_used: idea.hook, pillar: idea.pillar, ...(keepHookType ? {} : { hook_type: idea.hook_type }) })
-      .eq("id", existing.id)
-      .eq("user_id", user.id);
-    if (updateError) return { error: updateError.message };
-  } else {
-    const { error: postError } = await supabase.from("content_posts").upsert(
-      {
-        user_id: user.id,
-        idea_id: idea.id,
-        platform,
-        external_id: externalId,
-        url,
-        format: idea.format,
-        hook_used: idea.hook,
-        pillar: idea.pillar,
-        hook_type: idea.hook_type,
-        posted_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,platform,external_id" }
-    );
-    if (postError) return { error: postError.message };
-  }
-
-  const { error } = await supabase
-    .from("content_ideas")
-    .update({ status: "posted", queue_rank: null })
-    .eq("id", id)
-    .eq("user_id", user.id);
+  const { error } = await supabase.from("content_ideas").update({ status: "posted", queue_rank: null }).eq("id", id).eq("user_id", user.id);
   if (error) return { error: error.message };
 
   // The Obsidian file is the final now; the app keeps only idea.obsidian_path.
-  // The post is already recorded, so a failure here is logged, not returned.
-  try {
-    await deleteIdeaDrafts(supabase, user.id, id);
-  } catch (e) {
-    console.error("markPosted: could not delete drafts", e);
-  }
-  // A brief's idea also links its experiment and tags the post. The post is already
-  // recorded, so a failure is logged, not returned.
-  try {
-    await linkBriefExperiment(supabase, user.id, { ideaId: id, platform, externalId, now: new Date() });
-  } catch (e) {
-    console.error("markPosted: could not link the experiment", e);
-  }
-  revalidate();
+  await logged("delete drafts", deleteIdeaDrafts(supabase, user.id, id));
+  // A brief's idea also links its experiment and tags the post.
+  await logged("link the experiment", linkBriefExperiment(supabase, user.id, { ideaId: id, platform: ref.platform, externalId: ref.externalId, now: new Date() }));
+  revalidateContent();
   return { error: null };
 }
 
-async function setSourceStatus(formData: FormData, status: "allowed" | "denied") {
-  const { supabase, user } = await requireContentOwner();
-  const id = str(formData, "id");
-  if (!id) return;
-  const { error } = await supabase
-    .from("content_sources")
-    .update(status === "denied" ? { status, requested_at: null } : { status })
-    .eq("id", id)
-    .eq("user_id", user.id);
-  if (error) throw new Error(error.message);
-  revalidate();
-}
-
 export async function allowSource(formData: FormData) {
-  await setSourceStatus(formData, "allowed");
+  await changeRow(formData, ({ supabase, userId, id }) => supabase.from("content_sources").update({ status: "allowed" }).eq("id", id).eq("user_id", userId));
 }
 
 export async function denySource(formData: FormData) {
-  await setSourceStatus(formData, "denied");
+  await changeRow(formData, ({ supabase, userId, id }) =>
+    supabase.from("content_sources").update({ status: "denied", requested_at: null }).eq("id", id).eq("user_id", userId)
+  );
 }
 
 export async function addSourceRule(formData: FormData) {
@@ -273,20 +243,11 @@ export async function addSourceRule(formData: FormData) {
     .from("content_source_rules")
     .insert({ user_id: user.id, kind, field, pattern });
   if (error) throw new Error(error.message);
-  revalidate();
+  revalidateContent();
 }
 
 export async function deleteSourceRule(formData: FormData) {
-  const { supabase, user } = await requireContentOwner();
-  const id = str(formData, "id");
-  if (!id) return;
-  const { error } = await supabase
-    .from("content_source_rules")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
-  if (error) throw new Error(error.message);
-  revalidate();
+  await changeRow(formData, ({ supabase, userId, id }) => supabase.from("content_source_rules").delete().eq("id", id).eq("user_id", userId));
 }
 
 /**
@@ -294,17 +255,14 @@ export async function deleteSourceRule(formData: FormData) {
  * line. Idempotent; a mined recording is left alone.
  */
 export async function requestMining(formData: FormData) {
-  const { supabase, user } = await requireContentOwner();
-  const id = str(formData, "id");
-  if (!id) return;
-  const { error } = await supabase
-    .from("content_sources")
-    .update({ status: "allowed", requested_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .not("status", "in", "(mined,denied)");
-  if (error) throw new Error(error.message);
-  revalidate();
+  await changeRow(formData, ({ supabase, userId, id }) =>
+    supabase
+      .from("content_sources")
+      .update({ status: "allowed", requested_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .not("status", "in", "(mined,denied)")
+  );
 }
 
 export type FoundActionResult = { error: string | null; count?: number; message?: string };
@@ -313,7 +271,7 @@ export type FoundActionResult = { error: string | null; count?: number; message?
 // replaced with a generic one in production, and "that page is private" must
 // reach the user.
 async function runFound(
-  supabase: SupabaseClient<Database>,
+  supabase: Client,
   userId: string,
   input: FoundInput
 ): Promise<FoundActionResult> {
@@ -336,7 +294,7 @@ async function runFound(
   if (!result.ok) return { error: result.error };
   // The ideas wait for the brand gate; they reach the Inbox once it passes them.
   sweepInBackground(userId, result.ideaIds);
-  revalidate();
+  revalidateContent();
   return { error: null, count: result.count };
 }
 
@@ -369,6 +327,6 @@ export async function queueFoundContent(formData: FormData): Promise<FoundAction
   };
   const result = await queueFound(deps, user.id, parsed.input);
   if (!result.ok) return { error: result.error };
-  revalidate();
+  revalidateContent();
   return { error: null, message: result.message };
 }

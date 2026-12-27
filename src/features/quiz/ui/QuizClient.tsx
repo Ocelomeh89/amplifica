@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { QUESTIONS, QUIZ_LENGTH } from "../content";
-import { submitQuiz } from "../data/actions";
+import { submitQuiz, type SubmitQuizState } from "../data/actions";
 import { clearAnswers, loadAnswers, saveAnswers, type StoredAnswers } from "./quiz-storage";
 
 interface Utm {
@@ -13,7 +13,7 @@ interface Utm {
 
 type Screen = "intro" | "question" | "gate";
 
-const emptyAnswers = (): StoredAnswers => new Array(QUIZ_LENGTH).fill(null);
+const emptyAnswers = (): StoredAnswers => Array.from({ length: QUIZ_LENGTH }, () => null);
 
 export default function QuizClient({
   utm,
@@ -92,7 +92,8 @@ export default function QuizClient({
     setError(null);
     setPending(true);
     try {
-      const result = await submitQuiz(formData);
+      // A redirect answers with nothing at all.
+      const result = (await submitQuiz(formData)) as SubmitQuizState | undefined;
       if (result?.error) {
         setError(result.error);
         setPending(false);

@@ -6,6 +6,7 @@ import { supabaseDraftsDb } from "@/features/content/data/drafts/supabase-drafts
 import { gatePiece, type GateOutcome } from "@/features/content/data/gate/brand-gate";
 import { anthropicToolCaller } from "@/features/content/data/claude";
 import type { GateFields } from "@/features/content/engine/brand";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 // The brand gate checks the draft before it is stored.
@@ -29,13 +30,13 @@ export async function POST(req: Request) {
       try {
         return await gatePiece(anthropicToolCaller({ timeoutMs: 40_000, maxRetries: 0 }), { format, fields }, { rewrite: false });
       } catch (e) {
-        return { status: "error", error: (e as Error).message };
+        return { status: "error", error: messageOf(e) };
       }
     };
     const r = await postDraft(supabaseDraftsDb(createAdminClient(), owner), input, check);
     return NextResponse.json(r.body, { status: r.status });
   } catch (e) {
     console.error("content drafts post failed", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: messageOf(e) }, { status: 500 });
   }
 }

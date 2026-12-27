@@ -15,10 +15,10 @@ export const ingestSourceSchema = z.object({
   kind: z.enum(SOURCE_KINDS),
   external_id: z.string().min(1),
   title: z.string().default(""),
-  url: z.string().url().nullable().optional(),
-  occurred_at: z.string().datetime({ offset: true }).nullable().optional(),
+  url: z.url().nullable().optional(),
+  occurred_at: z.iso.datetime({ offset: true }).nullable().optional(),
   status: z.enum(SOURCE_STATUSES).default("pending"),
-  mined_at: z.string().datetime({ offset: true }).nullable().optional(),
+  mined_at: z.iso.datetime({ offset: true }).nullable().optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -52,7 +52,7 @@ export const ingestSchema = z
     run: z
       .object({
         kind: z.enum(["daily", "weekly", "local", "manual"]),
-        started_at: z.string().datetime({ offset: true }),
+        started_at: z.iso.datetime({ offset: true }),
       })
       .optional(),
     sources: z.array(ingestSourceSchema).default([]),
@@ -87,6 +87,4 @@ export const ingestSchema = z
     });
   });
 
-export type IngestSource = z.infer<typeof ingestSourceSchema>;
-export type IngestIdea = z.infer<typeof ingestIdeaSchema>;
 export type IngestPayload = z.infer<typeof ingestSchema>;

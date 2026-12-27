@@ -1,10 +1,11 @@
 import type { MetricSnapshot } from "./types";
+import { isRecord } from "@/shared/guards";
 
 export type SnapshotRow = { post_id: string; captured_at: string; metrics: unknown };
 export type PostSnapshots = { first: MetricSnapshot; first_at: string; latest: MetricSnapshot; latest_at: string };
 
 function asSnapshot(v: unknown): MetricSnapshot {
-  return v && typeof v === "object" && !Array.isArray(v) ? (v as MetricSnapshot) : {};
+  return isRecord(v) ? v : {};
 }
 
 /**

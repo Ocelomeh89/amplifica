@@ -50,7 +50,7 @@ export default function ChartPair({
   const rows: ChartRow[] = projecting
     ? range === "inception" ? inceptionProjected : currentProjected
     : range === "inception" ? inceptionSeries : currentSeries;
-  const showOptionality = optionalityInRange(rows, optionalityMonth);
+  const marker = optionalityInRange(rows, optionalityMonth) ? optionalityMonth : null;
   const tickInterval = projecting ? Math.max(2, Math.floor(rows.length / 12)) : 2;
 
   return (
@@ -105,12 +105,12 @@ export default function ChartPair({
                 <Line type="monotone" dataKey="projectedCashFlow" name="Projected cash flow" stroke="#4f7cff" strokeWidth={2}
                   strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               )}
-              {showOptionality && (
+              {marker && (
                 <ReferenceLine
-                  x={optionalityMonth!}
+                  x={marker}
                   stroke="#6C4BD3"
                   strokeDasharray="4 4"
-                  label={{ value: `Optionality · ${fmtMonth(optionalityMonth!)}`, fontSize: 10, position: "insideTopRight" }}
+                  label={{ value: `Optionality · ${fmtMonth(marker)}`, fontSize: 10, position: "insideTopRight" }}
                 />
               )}
               {cashflowTargetUSD > 0 && (
@@ -151,12 +151,12 @@ export default function ChartPair({
                 <Line type="monotone" dataKey="projectedExpectedFuturePayments" name="Projected expected future payments" stroke="#2e8a4a" strokeWidth={2}
                   strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               )}
-              {showOptionality && (
+              {marker && (
                 <ReferenceLine
-                  x={optionalityMonth!}
+                  x={marker}
                   stroke="#6C4BD3"
                   strokeDasharray="4 4"
-                  label={{ value: `Optionality · ${fmtMonth(optionalityMonth!)}`, fontSize: 10, position: "insideTopRight" }}
+                  label={{ value: `Optionality · ${fmtMonth(marker)}`, fontSize: 10, position: "insideTopRight" }}
                 />
               )}
             </LineChart>

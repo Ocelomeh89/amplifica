@@ -76,7 +76,7 @@ const Q = "acquirer" as const;
 
 /** o("text", [PRIMARY, 2], [SECONDARY, 1]) */
 function o(text: string, ...pairs: [ArchetypeKey, 1 | 2][]): QuizOption {
-  return { text, weights: Object.fromEntries(pairs) as Weights };
+  return { text, weights: Object.fromEntries(pairs) };
 }
 
 export const QUESTIONS: readonly QuizQuestion[] = [

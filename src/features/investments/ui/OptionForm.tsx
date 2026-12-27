@@ -10,6 +10,9 @@ import {
   previewOptionEdit,
 } from "@/features/investments/data/actions";
 import { TYPE_HINT, TYPE_LABEL, inputCls, primaryBtn, ghostBtn } from "./labels";
+import { isOneOf, keysOf } from "@/shared/guards";
+
+const TYPES = keysOf(TYPE_LABEL);
 
 // Create or edit an investment option. An edit applies from this month on;
 // before saving it, the form runs the fund check with the change and asks for
@@ -38,9 +41,14 @@ export default function OptionForm({
       if (!warning) {
         // Only an edit that makes the fund check worse needs a second click.
         const p = await previewOptionEdit(fd);
-        if (p.worse && p.status === "short-now") return setWarning("With this change, your fund can't cover this month.");
-        if (p.worse && p.runOutMonth)
-          return setWarning(`With this change, your fund runs out of liquid money in ${fmtMonth(p.runOutMonth)}.`);
+        if (p.worse && p.status === "short-now") {
+          setWarning("With this change, your fund can't cover this month.");
+          return;
+        }
+        if (p.worse && p.runOutMonth) {
+          setWarning(`With this change, your fund runs out of liquid money in ${fmtMonth(p.runOutMonth)}.`);
+          return;
+        }
       }
       await editInvestmentOption(fd);
       onDone();
@@ -57,8 +65,8 @@ export default function OptionForm({
           <input name="name" required defaultValue={option?.name} className={inputCls} />
         </Field>
         <Field label="Type" hint={TYPE_HINT[type]}>
-          <select name="option_type" value={type} onChange={(e) => setType(e.target.value as OptionType)} className={inputCls}>
-            {(Object.keys(TYPE_LABEL) as OptionType[]).map((k) => (
+          <select name="option_type" value={type} onChange={(e) => isOneOf(TYPES, e.target.value) && setType(e.target.value)} className={inputCls}>
+            {TYPES.map((k) => (
               <option key={k} value={k}>
                 {TYPE_LABEL[k]}
               </option>

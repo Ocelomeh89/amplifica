@@ -1,4 +1,5 @@
 import type { GroupBaseline, PostScore } from "./baseline";
+import { isOneOf } from "@/shared/guards";
 
 // Data for the Overview cards on the Performance page. The filter only chooses
 // which posts a card counts; baselines are always the 90-day ones.
@@ -9,7 +10,7 @@ const DEFAULT_WINDOW: Window = 30;
 
 export function parseWindow(v: string | undefined): Window {
   const n = Number(v);
-  return (WINDOWS as readonly number[]).includes(n) ? (n as Window) : DEFAULT_WINDOW;
+  return isOneOf(WINDOWS, n) ? n : DEFAULT_WINDOW;
 }
 
 export const GROUP_LABEL: Record<string, string> = {

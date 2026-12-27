@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IngestPayload } from "@/features/content/engine/schema";
-import type { ContentIdeaInsert, ContentSourceInsert, Json } from "@/shared/supabase/database.types";
+import type { ContentIdeaInsert, ContentSourceInsert } from "@/shared/supabase/database.types";
+import { toJson } from "./db";
 
 /**
  * The two writes the ingest endpoint needs, as an interface so the mapping
@@ -21,7 +22,7 @@ export interface IngestDb {
    *  explicitly marks with mined_at reach here, and only an `allowed` source is
    *  changed; a denied or pending one is refused and logged, because the deny
    *  decision must survive a routine mistake. */
-  markMined(rows: { kind: string; external_id: string; mined_at: string }[]): Promise<number>;
+  markMined(rows: { kind: ContentSourceInsert["kind"]; external_id: string; mined_at: string }[]): Promise<number>;
 }
 
 export async function ingestPayload(
@@ -44,7 +45,7 @@ export async function ingestPayload(
     url: s.url ?? null,
     occurred_at: s.occurred_at ?? null,
     status: s.status,
-    meta: (s.meta ?? {}) as unknown as Json,
+    meta: toJson(s.meta ?? {}),
   }));
 
   const written = sourceRows.length > 0 ? await db.upsertSources(sourceRows) : [];
@@ -57,8 +58,9 @@ export async function ingestPayload(
   const chainIds = new Map<string, string>();
   const chainIdFor = (key: string | undefined) => {
     if (!key) return null;
-    if (!chainIds.has(key)) chainIds.set(key, newId());
-    return chainIds.get(key)!;
+    const id = chainIds.get(key) ?? newId();
+    chainIds.set(key, id);
+    return id;
   };
 
   const ideaRows: ContentIdeaInsert[] = payload.ideas.map((i) => {
@@ -80,7 +82,7 @@ export async function ingestPayload(
       belief_attacked: i.belief_attacked,
       value_to_listener: i.value_to_listener,
       why_it_stops: i.why_it_stops,
-      outline: i.outline as unknown as Json,
+      outline: toJson(i.outline),
       quote: i.quote,
       quote_ref: i.quote_ref,
       pillar: i.pillar,

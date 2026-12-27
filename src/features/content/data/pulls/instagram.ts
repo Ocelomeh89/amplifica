@@ -2,6 +2,8 @@ import type { Format, MediaType, MetricSnapshot } from "@/features/content/engin
 import { externalIdFromUrl } from "@/features/content/engine/posts";
 import { WINDOW_DAYS } from "@/features/content/engine/baseline";
 import type { Pull, PulledComment, PulledPost } from "./types";
+import { messageOf } from "@/shared/guards";
+import { readJson } from "../db";
 
 // Instagram Graph API through Composio's REST API, using the existing
 // `instagram_schism-beano` connected account. Tool slugs and shapes were
@@ -43,7 +45,7 @@ export async function composioExecute<T>(
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`composio ${slug}: HTTP ${res.status}`);
-  const body = (await res.json()) as { successful: boolean; data: T; error: string | null };
+  const body = await readJson<{ successful: boolean; data: T; error: string | null }>(res);
   if (!body.successful) throw new Error(`composio ${slug}: ${body.error ?? "failed"}`);
   return body.data;
 }
@@ -141,7 +143,7 @@ export async function listIgMedia(env: Required<ComposioEnv>, fetchImpl: typeof 
 export async function pullIgFollowers(env: ComposioEnv, fetchImpl: typeof fetch = fetch): Promise<number | null> {
   if (!env.apiKey || !env.connectionId) return null;
   const full: Required<ComposioEnv> = { apiKey: env.apiKey, connectionId: env.connectionId, userId: env.userId ?? DEFAULT_COMPOSIO_USER_ID };
-  const info = await composioExecute<{ followers_count?: unknown }>("INSTAGRAM_GET_USER_INFO", { ig_user_id: "me", fields: "followers_count" }, full, fetchImpl);
+  const info = await composioExecute<{ followers_count?: unknown } | null>("INSTAGRAM_GET_USER_INFO", { ig_user_id: "me", fields: "followers_count" }, full, fetchImpl);
   const n = info?.followers_count;
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
 }
@@ -157,7 +159,7 @@ export async function pullInstagram(env: ComposioEnv, fetchImpl: typeof fetch = 
   try {
     media = await listIgMedia(full, fetchImpl, now);
   } catch (e) {
-    return { posts: [], errors: [`instagram: media list failed: ${(e as Error).message}`] };
+    return { posts: [], errors: [`instagram: media list failed: ${messageOf(e)}`] };
   }
 
   const posts: PulledPost[] = [];
@@ -177,7 +179,7 @@ export async function pullInstagram(env: ComposioEnv, fetchImpl: typeof fetch = 
           insights = r.data;
         } catch (e) {
           console.error(`instagram: insights for ${m.id} failed`, e);
-          errors.push(`instagram: insights ${m.id}: ${(e as Error).message}`);
+          errors.push(`instagram: insights ${m.id}: ${messageOf(e)}`);
         }
         try {
           const r = await composioExecute<{ data: IgComment[] }>(
@@ -189,7 +191,7 @@ export async function pullInstagram(env: ComposioEnv, fetchImpl: typeof fetch = 
           comments = r.data;
         } catch (e) {
           console.error(`instagram: comments for ${m.id} failed`, e);
-          errors.push(`instagram: comments ${m.id}: ${(e as Error).message}`);
+          errors.push(`instagram: comments ${m.id}: ${messageOf(e)}`);
         }
         return mapIgMedia(m, insights, comments);
       })

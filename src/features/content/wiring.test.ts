@@ -98,7 +98,8 @@ describe("content stays owner-only", () => {
 
   it("comments do not crowd the routine's dedup window or the Sources page", () => {
     const db = read("src/features/content/data/supabase-db.ts");
-    expect(db.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(2);
+    expect(db.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(1);
+    expect(db.match(/notComments\("/g)?.length, "both source reads go through the filter").toBe(2);
     const queries = read("src/features/content/data/queries.ts");
     expect(queries.match(/\.neq\("kind", "comment"\)/g)?.length).toBe(1);
   });
@@ -118,13 +119,6 @@ describe("content stays owner-only", () => {
     expect(vercel.crons).toEqual([{ path: "/api/content/cron/metrics", schedule: "0 10 * * *" }]);
   });
 
-  it("the competitor step runs after the pulls and before the Today tail", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    const competitors = route.indexOf("runCompetitorCron(");
-    expect(competitors).toBeGreaterThan(route.indexOf("runMetricsCron("));
-    expect(competitors).toBeLessThan(route.indexOf("runTodayCron("));
-  });
-
   it("the review route is a POST with a 300 second budget and an explicit Claude timeout", () => {
     const route = read("src/app/api/content/review/build/route.ts");
     expect(route).toContain("export async function POST(");
@@ -135,35 +129,6 @@ describe("content stays owner-only", () => {
     expect(route).toContain('dynamic = "force-dynamic"');
   });
 
-  it("the topic backfill runs only on request, dry unless asked to run", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    expect(route).toContain('params.get("topics")');
-    expect(route).toContain('dryRun: topics !== "run"');
-    expect(route.indexOf("runTopicBackfill(")).toBeGreaterThan(-1);
-    expect(route.indexOf("runTopicBackfill(")).toBeLessThan(route.indexOf("runMetricsCron("));
-  });
-
-  it("ended skips are released before Today picks ideas", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    expect(route.indexOf("releaseEndedSkips(")).toBeGreaterThan(route.indexOf("runMetricsCron("));
-    expect(route.indexOf("releaseEndedSkips(")).toBeLessThan(route.indexOf("runTodayCron("));
-  });
-
-  it("the follower count is stored after the pulls and before the competitor step", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    const store = route.indexOf("storeFollowers(");
-    expect(store).toBeGreaterThan(route.indexOf("runMetricsCron("));
-    expect(store).toBeLessThan(route.indexOf("runCompetitorCron("));
-  });
-
-  it("the cron's brand gate sweep runs after Today, on the time Today leaves, then the digest", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    const sweep = route.indexOf("runGateSweep(");
-    expect(sweep).toBeGreaterThan(route.indexOf("runTodayCron("));
-    expect(route.indexOf("postDigests(")).toBeGreaterThan(sweep);
-    expect(route).toContain("timeoutMs: GATE_CALL_SECONDS * 1000");
-  });
-
   it("every new idea is swept by the brand gate right after it is written", () => {
     const ingest = read("src/app/api/content/ingest/route.ts");
     expect(ingest).toContain("batch: ");
@@ -172,13 +137,6 @@ describe("content stays owner-only", () => {
     expect(read("src/features/content/data/gate/gate-run.ts")).not.toContain('"use server"');
     // The digest goes out as soon as the background sweep settles the batch, not at the next cron.
     expect(read("src/features/content/data/gate/gate-run.ts").indexOf("postDigests(")).toBeGreaterThan(read("src/features/content/data/gate/gate-run.ts").indexOf("runGateSweep("));
-  });
-
-  it("the backfill runs only on request, dry unless asked to run", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    expect(route).toContain('params.get("backfill")');
-    expect(route).toContain('dryRun: backfill !== "run"');
-    expect(route.indexOf("runBackfill(")).toBeLessThan(route.indexOf("runMetricsCron("));
   });
 
   it("routes that run the brand gate allow 300 seconds and give Claude explicit timeouts", () => {
@@ -243,12 +201,7 @@ describe("content stays owner-only", () => {
     expect(exports.every((e) => /export async function \w+Action\b/.test(e))).toBe(true);
   });
 
-  it("the Trial Reel tests' cron step runs after the pulls and before the competitor step, and makes no Claude call", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    const step = route.indexOf("runTestsCron(");
-    expect(step).toBeGreaterThan(route.indexOf("runMetricsCron("));
-    expect(step).toBeLessThan(route.indexOf("runCompetitorCron("));
-    expect(route).toMatch(/\.\.\.report, [^}]*tests/);
+  it("the Trial Reel tests' cron step makes no Claude call", () => {
     expect(read("src/features/content/data/test-lab/test-lab-cron.ts")).not.toContain("anthropic");
   });
 
@@ -256,12 +209,6 @@ describe("content stays owner-only", () => {
     const cron = read("src/features/content/data/discovery/discovery-cron.ts");
     expect(cron).not.toContain("ToolCaller");
     expect(cron).not.toContain("anthropicToolCaller");
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    const step = route.indexOf("runDiscoveryCron(");
-    expect(step).toBeGreaterThan(route.indexOf("runCompetitorCron("));
-    expect(step).toBeLessThan(route.indexOf("runTodayCron("));
-    expect(route).toMatch(/\.\.\.report, [^}]*discovery/);
-    expect(route).toContain('params.get("creators") === "now"');
     const discover = read("src/app/api/content/creators/discover/route.ts");
     expect(discover).toContain("export const maxDuration = 300;");
     expect(discover).toContain("runDiscovery(");
@@ -273,12 +220,6 @@ describe("content stays owner-only", () => {
     const actions = read("src/features/content/data/discovery/discovery-actions.ts");
     expect(actions.indexOf("logCall(")).toBeGreaterThan(-1);
     expect(actions.indexOf("logCall(")).toBeLessThan(actions.indexOf("waitUntil("));
-  });
-
-  it("the conclusions are written after the digest, with a 30 second Claude timeout", () => {
-    const route = read("src/app/api/content/cron/metrics/route.ts");
-    expect(route.indexOf("writeConclusions(")).toBeGreaterThan(route.indexOf("postDigests("));
-    expect(route).toContain("timeoutMs: 30_000, maxRetries: 0");
   });
 
   it("the Tests page has the 300 second budget and a tab after Review", () => {

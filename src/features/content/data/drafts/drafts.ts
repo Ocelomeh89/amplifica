@@ -76,7 +76,7 @@ export async function getDraftQueue(db: DraftsDb, rawId: string | null, now: Dat
   let ideas: DraftIdea[];
   let remaining = 0;
   if (rawId !== null) {
-    if (!z.string().uuid().safeParse(rawId).success) return { status: 400, body: { error: "id must be a uuid" } };
+    if (!z.uuid().safeParse(rawId).success) return { status: 400, body: { error: "id must be a uuid" } };
     const one = await db.ideaById(rawId);
     if (!one) return { status: 404, body: { error: "idea not found" } };
     if (one.status !== "queued") return { status: 409, body: { error: "idea_not_queued" } };

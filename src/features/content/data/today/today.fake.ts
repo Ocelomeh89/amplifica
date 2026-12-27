@@ -2,7 +2,8 @@ import type { Topic } from "../topics";
 import { EMPTY_FOCUS, orderForToday, type ActiveFocus } from "@/features/content/engine/focus";
 import { evidenceCounts, type Evidence, type LiveTest } from "@/features/content/engine/experiments";
 import type { Multiplier } from "@/features/content/engine/baseline";
-import type { CompetitorCandidate, ExperimentRow, IdeaLite, RunRow, TodayDb } from "./today";
+import type { CompetitorCandidate, ExperimentRow, IdeaLite, IdeaSnapshot, RunRow, TodayDb } from "./today";
+import type { IdeaStatus } from "@/features/content/engine/types";
 import type { ToolCaller, ToolCallInput } from "../claude";
 import { GATE_TOOL_NAME } from "@/features/content/engine/brand";
 
@@ -26,10 +27,10 @@ function evidence(): Evidence {
   return ev;
 }
 
-type Snapshot = { hook: string; hook_alt: string | null; hook_type: string; title: string; outline: unknown; status: string; score: number };
+type Snapshot = IdeaSnapshot;
 
 export function fakeDb(opts: { updateFails?: boolean; ideas?: IdeaLite[]; patchFails?: string[]; experiments?: ExperimentRow[]; runs?: RunRow[]; posted?: { exp: ExperimentRow; posted_at: string }[]; math?: Map<string, { multiplier: Multiplier; normalized: null }>; candidate?: CompetitorCandidate | null; rules?: string[]; topics?: Topic[]; focus?: ActiveFocus; ev?: Evidence } = {}) {
-  const ideas = new Map<string, IdeaLite & { hook_alt: string | null; status: string }>();
+  const ideas = new Map<string, IdeaLite & { hook_alt: string | null; status: IdeaStatus }>();
   for (const i of opts.ideas ?? []) ideas.set(i.id, { ...i, hook_alt: null, status: "inbox" });
   const experiments: ExperimentRow[] = [...(opts.experiments ?? [])];
   const runs: RunRow[] = [...(opts.runs ?? [])];

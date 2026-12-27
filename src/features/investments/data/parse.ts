@@ -3,6 +3,7 @@
 import { checkbox, num, pct, str } from "@/shared/forms";
 import { DEFAULT_GROWTH_ID, type OptionType } from "@/shared/finance/fund-check";
 import type { YearMonth } from "@/shared/finance/dates";
+import { isOneOf } from "@/shared/guards";
 
 const TYPES: OptionType[] = ["amortized", "interest_only", "appreciation"];
 
@@ -16,12 +17,12 @@ export interface OptionFields {
 
 export function parseOptionForm(fd: FormData): OptionFields {
   const name = str(fd, "name").trim();
-  const option_type = str(fd, "option_type") as OptionType;
+  const option_type = str(fd, "option_type");
   const rate_pct = pct(fd, "rate_pct");
   const term_months = checkbox(fd, "term_infinite") ? null : num(fd, "term_months");
   if (
     !name ||
-    !TYPES.includes(option_type) ||
+    !isOneOf(TYPES, option_type) ||
     !(rate_pct >= 0) ||
     rate_pct > 1 ||
     (term_months !== null && !(Number.isInteger(term_months) && term_months > 0))

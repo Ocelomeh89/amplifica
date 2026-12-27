@@ -26,12 +26,13 @@ import {
 import type { ToolCaller } from "../claude";
 import type { ApifyClient } from "../pulls/apify";
 import { TODAY_MIN_SECONDS } from "../today/today";
+import { DAY } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // Slice 6: watched creators and their Reels. Everything here runs against CompetitorsDb
 // and ApifyClient so the flow is tested without a database or a scrape. The cron entry
 // points never throw for one bad run or post; they report and move on.
 
-const DAY = 86_400_000;
 const HOUR = 3_600_000;
 /** Popular, fresh posts tagged per cron, at most. */
 export const TAG_PER_RUN = 5;
@@ -91,7 +92,6 @@ export interface CompetitorsDb {
   recentPosts(since: string): Promise<CompetitorPostRow[]>;
 }
 
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 const isMonday = (now: Date) => new Date(`${chicagoIsoDate(now)}T12:00:00Z`).getUTCDay() === 1;
 
 export async function addCreator(db: CompetitorsDb, raw: string): Promise<{ error: string | null }> {
@@ -116,8 +116,30 @@ export async function startWeeklyPull(db: CompetitorsDb, apify: ApifyClient, now
     await db.insertRun(runId, now.toISOString(), watching.map((c) => c.username));
     return { started: true, error: null };
   } catch (e) {
-    return { started: false, error: message(e) };
+    return { started: false, error: messageOf(e) };
   }
+}
+
+/** What reading one pending run came to. */
+type RunOutcome = { result: "waiting" } | { result: "failed"; error: string } | { result: "ready"; stored: number; costUsd: number | null };
+
+async function readRun(db: CompetitorsDb, apify: ApifyClient, run: CompetitorRunRow, pulled: CreatorRow[], now: Date): Promise<RunOutcome> {
+  const state = await apify.getRun(run.apify_run_id);
+  if (state.status === "pending") {
+    const isStale = now.getTime() - new Date(run.started_at).getTime() > RUN_STALE_HOURS * HOUR;
+    return isStale ? { result: "failed", error: "timed out" } : { result: "waiting" };
+  }
+  if (state.status === "failed") return { result: "failed", error: state.error || "failed" };
+  if (!state.datasetId) return { result: "failed", error: "the run returned no dataset" };
+  const since = new Map(
+    pulled.map((c) => [c.username, new Date(now.getTime() - (c.last_pulled_at === null ? FIRST_PULL_DAYS : REPULL_DAYS) * DAY)])
+  );
+  const idOf = new Map(pulled.map((c) => [c.username, c.id]));
+  const posts = mapApifyItems(await apify.datasetItems(state.datasetId), since).flatMap((p) => {
+    const creator_id = idOf.get(p.username);
+    return creator_id ? [{ ...p, creator_id }] : [];
+  });
+  return { result: "ready", stored: posts.length > 0 ? await db.upsertPosts(posts, now.toISOString()) : 0, costUsd: state.costUsd };
 }
 
 /**
@@ -125,60 +147,52 @@ export async function startWeeklyPull(db: CompetitorsDb, apify: ApifyClient, now
  * stops the next: it is returned in `errors` (and logged) so the cron reply says why.
  */
 export async function collectRuns(db: CompetitorsDb, apify: ApifyClient, now: Date): Promise<{ stored: number; failed: number; errors: string[] }> {
-  let stored = 0;
-  let failed = 0;
-  const errors: string[] = [];
+  const out = { stored: 0, failed: 0, errors: [] as string[] };
   const runs = await db.pendingRuns();
-  if (runs.length === 0) return { stored, failed, errors };
+  if (runs.length === 0) return out;
   const watching = (await db.creators()).filter((c) => c.status === "watching");
   const at = now.toISOString();
-  // Only the creators a run pulled get its outcome; one added while it ran stays never-pulled.
-  const inRun = (run: CompetitorRunRow) => watching.filter((c) => run.usernames.includes(c.username));
-  const fail = async (run: CompetitorRunRow, error: string) => {
-    await db.updateRun(run.id, { status: "failed", error, finished_at: at });
-    await db.setCreatorPull(inRun(run).map((c) => c.id), null, "failed");
-    failed += 1;
-  };
   for (const run of runs) {
-    const pulled = inRun(run);
+    // Only the creators a run pulled get its outcome; one added while it ran stays never-pulled.
+    const pulled = watching.filter((c) => run.usernames.includes(c.username));
+    const ids = pulled.map((c) => c.id);
     try {
-      const state = await apify.getRun(run.apify_run_id);
-      if (state.status === "pending") {
-        if (now.getTime() - new Date(run.started_at).getTime() > RUN_STALE_HOURS * HOUR) await fail(run, "timed out");
-        continue;
+      const outcome = await readRun(db, apify, run, pulled, now);
+      switch (outcome.result) {
+        case "waiting":
+          break;
+        case "failed":
+          await db.updateRun(run.id, { status: "failed", error: outcome.error, finished_at: at });
+          await db.setCreatorPull(ids, null, "failed");
+          out.failed += 1;
+          break;
+        case "ready":
+          await db.updateRun(run.id, { status: "ready", finished_at: at, items: outcome.stored, cost_usd: outcome.costUsd });
+          await db.setCreatorPull(ids, at, "ready");
+          out.stored += outcome.stored;
       }
-      if (state.status === "failed") {
-        await fail(run, state.error || "failed");
-        continue;
-      }
-      if (!state.datasetId) {
-        await fail(run, "the run returned no dataset");
-        continue;
-      }
-      const since = new Map(
-        pulled.map((c) => [c.username, new Date(now.getTime() - (c.last_pulled_at === null ? FIRST_PULL_DAYS : REPULL_DAYS) * DAY)])
-      );
-      const byName = new Map(pulled.map((c) => [c.username, c.id]));
-      const posts = mapApifyItems(await apify.datasetItems(state.datasetId), since).map((p) => ({ ...p, creator_id: byName.get(p.username) as string }));
-      const written = posts.length > 0 ? await db.upsertPosts(posts, at) : 0;
-      await db.updateRun(run.id, { status: "ready", finished_at: at, items: written, cost_usd: state.costUsd });
-      await db.setCreatorPull(pulled.map((c) => c.id), at, "ready");
-      stored += written;
     } catch (e) {
       // Left pending: the next cron tries again, and the 48-hour rule ends it.
-      console.error("content competitor run", run.apify_run_id, message(e));
-      errors.push(`run ${run.apify_run_id}: ${message(e)}`);
+      console.error("content competitor run", run.apify_run_id, messageOf(e));
+      out.errors.push(`run ${run.apify_run_id}: ${messageOf(e)}`);
     }
   }
-  return { stored, failed, errors };
+  return out;
+}
+
+/** The posts at least `VIRAL_FROM` times their creator's median, with that multiple. */
+function popularPosts(posts: CompetitorPostRow[], medianOf: (p: CompetitorPostRow) => CreatorMedian | undefined): { p: CompetitorPostRow; multiple: number }[] {
+  return posts.flatMap((p) => {
+    const multiple = multipleOf(p.views, medianOf(p));
+    return multiple !== null && multiple >= VIRAL_FROM ? [{ p, multiple }] : [];
+  });
 }
 
 /** Popular, fresh, untagged posts, best first. */
 export function tagCandidates(posts: CompetitorPostRow[], medians: Map<string, CreatorMedian>, day: string): CompetitorPostRow[] {
-  return posts
-    .map((p) => ({ p, m: multipleOf(p.views, medians.get(p.creator_id)) }))
-    .filter((x) => x.p.tagged_at === null && isFresh(x.p.posted_at, day) && x.m !== null && x.m >= VIRAL_FROM)
-    .sort((a, b) => (b.m as number) - (a.m as number))
+  const fresh = posts.filter((p) => p.tagged_at === null && isFresh(p.posted_at, day));
+  return popularPosts(fresh, (p) => medians.get(p.creator_id))
+    .sort((a, b) => b.multiple - a.multiple)
     .map((x) => x.p);
 }
 
@@ -203,7 +217,7 @@ export async function tagPopular(db: CompetitorsDb, caller: ToolCaller, now: Dat
       await db.saveTags(p.id, parsed.data, new Date().toISOString());
       tagged += 1;
     } catch (e) {
-      console.error("content competitor tag", p.shortcode, message(e));
+      console.error("content competitor tag", p.shortcode, messageOf(e));
     }
   }
   return { tagged };
@@ -214,12 +228,9 @@ export function buildCreatorsPage(creators: CreatorRow[], posts: CompetitorPostR
   const medians = creatorMedians(posts, now);
   const rows = creators.filter((c) => c.status === "watching" || c.status === "removed").map((c) => {
     const m = medians.get(c.id) ?? { median: null, count: 0, thin: true };
-    const popular = posts
-      .filter((p) => p.creator_id === c.id)
-      .map((p) => ({ p, multiple: multipleOf(p.views, m) }))
-      .filter((x) => x.multiple !== null && x.multiple >= VIRAL_FROM)
+    const popular = popularPosts(posts.filter((p) => p.creator_id === c.id), () => m)
       .sort((a, b) => b.p.posted_at.localeCompare(a.p.posted_at))
-      .map((x) => ({ id: x.p.id, url: x.p.url, posted_at: x.p.posted_at, multiple: x.multiple as number, briefed: x.p.briefed_at !== null }));
+      .map((x) => ({ id: x.p.id, url: x.p.url, posted_at: x.p.posted_at, multiple: x.multiple, briefed: x.p.briefed_at !== null }));
     return { ...c, ...m, popular };
   });
   rows.sort((a, b) => (a.status === b.status ? a.username.localeCompare(b.username) : a.status === "watching" ? -1 : 1));

@@ -1,15 +1,28 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/shared/supabase/database.types";
-import { gateRecord } from "./brand-gate";
-import type { DigestBatch, DigestDb } from "./gate-digest";
-import type { BackfillDb, BackfillIdea } from "./gate-backfill";
+import type { Json } from "@/shared/supabase/database.types";
 import { refreshClickUpTask } from "../clickup";
+import { queries, toJson, type Client } from "../db";
 import { loadTopics } from "../topics";
+import { gateRecord, type GateOutcome } from "./brand-gate";
+import type { BackfillDb } from "./gate-backfill";
+import type { DigestBatch, DigestDb } from "./gate-digest";
 import { MAX_GATE_ATTEMPTS, ideaPatchFrom, type GateDb, type GatingIdea } from "./gate-sweep";
-
-type Client = SupabaseClient<Database>;
+import { fromJson } from "@/shared/guards";
 
 const GATING_COLUMNS = "id, format, title, hook, belief_attacked, value_to_listener, why_it_stops, outline, gate_attempts";
+
+type Passed = Extract<GateOutcome, { status: "passed" }>;
+
+const withOutline = <T extends { outline: Json }>(r: T) => ({ ...r, outline: fromJson<GatingIdea["outline"]>(r.outline) });
+
+/** The gate's text and record for an idea that passed; the text only when the gate rewrote it. */
+function passPatch(idea: GatingIdea, o: Passed) {
+  const { outline, ...text } = ideaPatchFrom(idea, o.fields);
+  return {
+    ...(o.rewritten && { ...text, outline: toJson(outline), gate_original: toJson(o.original) }),
+    pillar: o.result.pillar ?? "",
+    gate: toJson(gateRecord(o.result, o.rewritten, new Date())),
+  };
+}
 
 /**
  * The brand gate's reads and writes. Every query filters by the owner: the sweep runs with the
@@ -17,179 +30,119 @@ const GATING_COLUMNS = "id, format, title, hook, belief_attacked, value_to_liste
  * idea is released at most once.
  */
 export function supabaseGateDb(client: Client, userId: string): GateDb {
+  const q = queries("brand gate");
   const ideas = () => client.from("content_ideas");
-  const fail = (what: string, error: { message: string } | null) => {
-    if (error) throw new Error(`brand gate ${what}: ${error.message}`);
-  };
 
   return {
     topics: () => loadTopics(client, userId),
 
     async gatingIdeas(limit, ids) {
-      let q = ideas().select(GATING_COLUMNS).eq("user_id", userId).eq("status", "gating");
-      if (ids) q = q.in("id", ids);
-      const { data, error } = await q.order("gate_attempts").order("created_at").limit(limit);
-      fail("gating ideas", error);
-      return (data ?? []) as unknown as GatingIdea[];
+      const gating = ideas().select(GATING_COLUMNS).eq("user_id", userId).eq("status", "gating");
+      const wanted = ids ? gating.in("id", ids) : gating;
+      return (await q.rows("gating ideas", wanted.order("gate_attempts").order("created_at").limit(limit))).map(withOutline);
     },
 
-    async applyPass(id, o, idea) {
-      const now = new Date();
-      const text = o.rewritten ? ideaPatchFrom(idea, o.fields) : null;
-      const patch = {
-        ...(text
-          ? {
-              title: text.title,
-              hook: text.hook,
-              ...(text.hook_alt !== undefined ? { hook_alt: text.hook_alt } : {}),
-              belief_attacked: text.belief_attacked,
-              value_to_listener: text.value_to_listener,
-              why_it_stops: text.why_it_stops,
-              outline: text.outline as unknown as Json,
-              gate_original: o.original as unknown as Json,
-            }
-          : {}),
-        status: "inbox" as const,
-        pillar: o.result.pillar ?? "",
-        ...(o.result.topic ? { topic: o.result.topic } : {}),
-        gate: gateRecord(o.result, o.rewritten, now) as unknown as Json,
-      };
-      const { error } = await ideas().update(patch).eq("id", id).eq("user_id", userId).eq("status", "gating");
-      fail("pass", error);
-    },
+    applyPass: (id, o, idea) =>
+      q.run(
+        "pass",
+        ideas()
+          .update({ ...passPatch(idea, o), status: "inbox", ...(o.result.topic && { topic: o.result.topic }) })
+          .eq("id", id)
+          .eq("user_id", userId)
+          .eq("status", "gating")
+      ),
 
-    async applyFail(id, o) {
-      const gate = gateRecord(o.result, false, new Date(), "gating") as unknown as Json;
-      const { error } = await ideas().update({ status: "gate_failed", gate }).eq("id", id).eq("user_id", userId).eq("status", "gating");
-      fail("fail", error);
-    },
+    applyFail: (id, o) =>
+      q.run("fail", ideas().update({ status: "gate_failed", gate: toJson(gateRecord(o.result, false, new Date(), "gating")) }).eq("id", id).eq("user_id", userId).eq("status", "gating")),
 
     async bumpAttempt(idea, reason) {
-      const { error } = await ideas()
-        .update({ gate_attempts: idea.gate_attempts + 1 })
-        .eq("id", idea.id)
-        .eq("user_id", userId)
-        .eq("status", "gating")
-        .eq("gate_attempts", idea.gate_attempts);
-      fail("attempts", error);
+      await q.run(
+        "attempts",
+        ideas().update({ gate_attempts: idea.gate_attempts + 1 }).eq("id", idea.id).eq("user_id", userId).eq("status", "gating").eq("gate_attempts", idea.gate_attempts)
+      );
       console.error("brand gate: check failed, will retry", idea.id, reason);
     },
 
-    async giveUp(idea, reason) {
-      const result = { verdict: "fail" as const, reader: null, pillar: null, amplifica_pillar: null, failed: [] };
-      const gate = { ...gateRecord(result, false, new Date(), "gating"), error: `The brand check could not run (${MAX_GATE_ATTEMPTS} tries): ${reason}` } as unknown as Json;
-      const { error } = await ideas()
-        .update({ status: "gate_failed", gate, gate_attempts: idea.gate_attempts + 1 })
-        .eq("id", idea.id)
-        .eq("user_id", userId)
-        .eq("status", "gating");
-      fail("give up", error);
+    giveUp(idea, reason) {
+      const record = gateRecord({ verdict: "fail", reader: null, pillar: null, amplifica_pillar: null, failed: [] }, false, new Date(), "gating");
+      const gate = toJson({ ...record, error: `The brand check could not run (${MAX_GATE_ATTEMPTS} tries): ${reason}` });
+      return q.run("give up", ideas().update({ status: "gate_failed", gate, gate_attempts: idea.gate_attempts + 1 }).eq("id", idea.id).eq("user_id", userId).eq("status", "gating"));
     },
   };
 }
 
 /** Undigested ingest batches for the ClickUp digest. Every query filters by the owner. */
 export function supabaseDigestDb(client: Client, userId: string): DigestDb {
+  const q = queries("brand gate");
   return {
     async openBatches() {
-      const { data, error } = await client
-        .from("content_ideas")
-        .select("id, format, hook, status, ingest_batch, source_id")
-        .eq("user_id", userId)
-        .not("ingest_batch", "is", null)
-        .is("digest_posted_at", null);
-      if (error) throw new Error(`brand gate digest: ${error.message}`);
-      const rows = (data ?? []) as { id: string; format: string; hook: string; status: string; ingest_batch: string; source_id: string | null }[];
-      const sourceIds = Array.from(new Set(rows.map((r) => r.source_id).filter((x): x is string => x !== null)));
-      const kinds = new Map<string, string>();
-      if (sourceIds.length > 0) {
-        const { data: sources, error: e2 } = await client.from("content_sources").select("id, kind").eq("user_id", userId).in("id", sourceIds);
-        if (e2) throw new Error(`brand gate digest sources: ${e2.message}`);
-        for (const s of (sources ?? []) as { id: string; kind: string }[]) kinds.set(s.id, s.kind);
-      }
+      const rows = await q.rows(
+        "digest",
+        client.from("content_ideas").select("id, format, hook, status, ingest_batch, source_id").eq("user_id", userId).not("ingest_batch", "is", null).is("digest_posted_at", null)
+      );
+      const sourceIds = [...new Set(rows.flatMap((r) => r.source_id ?? []))];
+      const sources = sourceIds.length > 0 ? await q.rows("digest sources", client.from("content_sources").select("id, kind").eq("user_id", userId).in("id", sourceIds)) : [];
+      const kinds = new Map(sources.map((s) => [s.id, s.kind]));
       const batches = new Map<string, DigestBatch>();
-      for (const r of rows) {
-        const b = batches.get(r.ingest_batch) ?? { batch: r.ingest_batch, ideas: [] };
-        b.ideas.push({ id: r.id, format: r.format, hook: r.hook, status: r.status, source_kind: r.source_id ? kinds.get(r.source_id) ?? null : null });
-        batches.set(r.ingest_batch, b);
+      for (const { ingest_batch, source_id, ...idea } of rows) {
+        const batch = ingest_batch ?? "";
+        const digest = batches.get(batch) ?? { batch, ideas: [] };
+        digest.ideas.push({ ...idea, source_kind: kinds.get(source_id ?? "") ?? null });
+        batches.set(batch, digest);
       }
-      return Array.from(batches.values());
+      return [...batches.values()];
     },
 
-    async markDigested(batch, at) {
-      const { error } = await client.from("content_ideas").update({ digest_posted_at: at }).eq("user_id", userId).eq("ingest_batch", batch).is("digest_posted_at", null);
-      if (error) throw new Error(`brand gate digest stamp: ${error.message}`);
-    },
+    markDigested: (batch, at) =>
+      q.run("digest stamp", client.from("content_ideas").update({ digest_posted_at: at }).eq("user_id", userId).eq("ingest_batch", batch).is("digest_posted_at", null)),
   };
 }
 
 /** The one-time backfill over ideas from before the gate. Every query filters by the owner. */
 export function supabaseBackfillDb(client: Client, userId: string): BackfillDb {
+  const q = queries("brand gate backfill");
   const ideas = () => client.from("content_ideas");
-  const fail = (what: string, error: { message: string } | null) => {
-    if (error) throw new Error(`brand gate backfill ${what}: ${error.message}`);
-  };
+  const waiting = ["inbox", "queued"] as const;
   return {
     async candidates(limit) {
-      const { data, error } = await ideas()
-        .select(`${GATING_COLUMNS}, status, queue_rank, obsidian_path`)
-        .eq("user_id", userId)
-        .in("status", ["inbox", "queued"])
-        .is("gate", null)
-        .order("status", { ascending: false })
-        .limit(limit);
-      fail("candidates", error);
-      const rows = (data ?? []) as unknown as (Omit<BackfillIdea, "held"> & { obsidian_path: string | null })[];
+      const rows = await q.rows(
+        "candidates",
+        ideas()
+          .select(`${GATING_COLUMNS}, status, queue_rank, obsidian_path`)
+          .eq("user_id", userId)
+          .in("status", waiting)
+          .is("gate", null)
+          .order("status", { ascending: false })
+          .limit(limit)
+      );
       if (rows.length === 0) return [];
       const ids = rows.map((r) => r.id);
       const [drafts, experiments] = await Promise.all([
-        client.from("content_drafts").select("idea_id").eq("user_id", userId).in("idea_id", ids),
-        client.from("content_experiments").select("idea_id").eq("user_id", userId).in("idea_id", ids).in("status", ["open", "posted"]),
+        q.rows("drafts", client.from("content_drafts").select("idea_id").eq("user_id", userId).in("idea_id", ids)),
+        q.rows("experiments", client.from("content_experiments").select("idea_id").eq("user_id", userId).in("idea_id", ids).in("status", ["open", "posted"])),
       ]);
-      fail("drafts", drafts.error);
-      fail("experiments", experiments.error);
-      const held = new Set([...(drafts.data ?? []), ...(experiments.data ?? [])].map((r) => (r as { idea_id: string }).idea_id));
-      return rows.map(({ obsidian_path, ...r }) => ({ ...r, held: obsidian_path !== null || held.has(r.id) }));
+      const held = new Set([...drafts, ...experiments].map((r) => r.idea_id));
+      return rows.map(({ obsidian_path, ...r }) => ({
+        ...withOutline(r),
+        held: obsidian_path !== null || held.has(r.id),
+      }));
     },
 
-    async applyPass(idea, o) {
-      const text = o.rewritten ? ideaPatchFrom(idea, o.fields) : null;
-      const patch = {
-        ...(text
-          ? {
-              title: text.title,
-              hook: text.hook,
-              ...(text.hook_alt !== undefined ? { hook_alt: text.hook_alt } : {}),
-              belief_attacked: text.belief_attacked,
-              value_to_listener: text.value_to_listener,
-              why_it_stops: text.why_it_stops,
-              outline: text.outline as unknown as Json,
-              gate_original: o.original as unknown as Json,
-            }
-          : {}),
-        pillar: o.result.pillar ?? "",
-        gate: gateRecord(o.result, o.rewritten, new Date()) as unknown as Json,
-      };
-      const { error } = await ideas().update(patch).eq("id", idea.id).eq("user_id", userId).in("status", ["inbox", "queued"]).is("gate", null);
-      fail("pass", error);
-    },
+    applyPass: (idea, o) => q.run("pass", ideas().update(passPatch(idea, o)).eq("id", idea.id).eq("user_id", userId).in("status", waiting).is("gate", null)),
 
-    async applyFail(idea, o) {
-      const gate = gateRecord(o.result, false, new Date(), idea.status) as unknown as Json;
-      const { error } = await ideas()
-        .update({ status: "gate_failed", queue_rank: null, gate })
-        .eq("id", idea.id)
-        .eq("user_id", userId)
-        .in("status", ["inbox", "queued"])
-        .is("gate", null);
-      fail("fail", error);
-    },
+    applyFail: (idea, o) =>
+      q.run(
+        "fail",
+        ideas()
+          .update({ status: "gate_failed", queue_rank: null, gate: toJson(gateRecord(o.result, false, new Date(), idea.status)) })
+          .eq("id", idea.id)
+          .eq("user_id", userId)
+          .in("status", waiting)
+          .is("gate", null)
+      ),
 
-    async markSkipped(id) {
-      const gate = { result: null, rewritten: false, checked_at: new Date().toISOString(), skipped: true } as unknown as Json;
-      const { error } = await ideas().update({ gate }).eq("id", id).eq("user_id", userId).is("gate", null);
-      fail("skip", error);
-    },
+    markSkipped: (id) =>
+      q.run("skip", ideas().update({ gate: { result: null, rewritten: false, checked_at: new Date().toISOString(), skipped: true } }).eq("id", id).eq("user_id", userId).is("gate", null)),
 
     async refreshClickUp(id) {
       await refreshClickUpTask(client, userId, id);

@@ -1,5 +1,6 @@
 import { mapApifyItems, normalizeUsername } from "./competitors";
 import { SAMPLE_REELS, type SampleReel } from "./discovery";
+import { isRecord } from "@/shared/guards";
 
 // Slice C: Apify inputs and mappers for creator discovery. Actor ids and field names were
 // recorded in the 2026-11-14 spike (see the plan's "Spike result" and the fixtures in
@@ -26,7 +27,7 @@ export function searchInput(phrase: string): Record<string, unknown> {
 export type ProfileIn = { username: string; followers: number | null; bio: string; isPrivate: boolean; related: { username: string; followers: number | null }[] };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const obj = (v: unknown): Record<string, unknown> | null => (isRecord(v) ? v : null);
 
 export function mapProfileItems(items: unknown[]): ProfileIn[] {
   const out: ProfileIn[] = [];

@@ -6,10 +6,11 @@ import { WINDOW_DAYS, scorePosts } from "@/features/content/engine/baseline";
 import { normalizePosts } from "@/features/content/engine/normalize";
 import { postFigures, type Figure } from "@/features/content/engine/post-figures";
 import { RECREATE_MODES, STALE_PENDING_MINUTES, type RecreateMode } from "@/features/content/engine/recreate";
-import { winnerInsights, type WinnerInsights, type WinnerPost } from "@/features/content/engine/winners";
+import { winnerInsights, type WinnerInsights } from "@/features/content/engine/winners";
 import { loadPostsForMath, type PostRowForView } from "../metrics/performance";
 import { supabaseRecreateDb } from "./supabase-recreate-db";
 import { loadTopics, type Topic } from "../topics";
+import { DAY } from "../job";
 
 export type PostDetail = {
   post: Omit<PostRowForView, "series">;
@@ -23,8 +24,6 @@ export type PostDetail = {
   /** A Trial Reel test post: no figures, no winners block, no Recreate. */
   isTest: boolean;
 };
-
-const DAY = 86_400_000;
 
 export async function loadPostDetail(
   supabase: SupabaseClient<Database>,
@@ -57,7 +56,7 @@ export async function loadPostDetail(
   const multiplier = scoreMap.get(postId)?.multiplier ?? { n_views: null, mode: "none" as const, day: null, thin: false };
   const normalized = normalizePosts(posts, now).find((p) => p.id === postId);
   const figures = normalized ? postFigures(normalized, multiplier) : [];
-  const insights = winnerInsights(found as WinnerPost, posts as WinnerPost[], scoreMap, new Date(now.getTime() - WINDOW_DAYS * DAY));
+  const insights = winnerInsights(found, posts, scoreMap, new Date(now.getTime() - WINDOW_DAYS * DAY));
 
   const recreateDb = supabaseRecreateDb(supabase, userId);
   const live = { "same-recipe": null, adjacent: null } as PostDetail["live"];
@@ -75,8 +74,8 @@ export async function loadPostDetail(
     .eq("source_post_id", postId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
-  const postedByIdea = new Map(posts.filter((p) => p.idea_id).map((p) => [p.idea_id as string, p.id]));
-  const recreations = (ideas ?? []).map((i) => {
+  const postedByIdea = new Map(posts.flatMap((p) => (p.idea_id ? [[p.idea_id, p.id] as const] : [])));
+  const recreations = ideas.map((i) => {
     const posted = postedByIdea.get(i.id);
     return {
       ideaId: i.id,

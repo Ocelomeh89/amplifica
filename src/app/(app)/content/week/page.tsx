@@ -8,7 +8,8 @@ import Card from "@/shared/ui/Card";
 import { normalizePosts } from "@/features/content/engine/normalize";
 import { bestTimes, chicagoIsoDate } from "@/features/content/engine/best-times";
 import { buildPlan, DEFAULT_CADENCE, mondayOf, type QueueIdea } from "@/features/content/engine/plan";
-import { FORMATS, type Format } from "@/features/content/engine/types";
+import { FORMATS } from "@/features/content/engine/types";
+import { mapKeys } from "@/shared/guards";
 
 export default async function ContentWeekPage() {
   const { supabase, user } = await requireContentOwner();
@@ -18,8 +19,8 @@ export default async function ContentWeekPage() {
   ]);
 
   const cells = bestTimes(normalizePosts(posts, new Date()));
-  const queues = Object.fromEntries(FORMATS.map((f) => [f, [] as QueueIdea[]])) as Record<Format, QueueIdea[]>;
-  for (const q of queued) queues[q.format as Format].push({ id: q.id, format: q.format as Format, hook: q.hook, chain_id: q.chain_id });
+  const queues = mapKeys(FORMATS, (): QueueIdea[] => []);
+  for (const q of queued) queues[q.format].push({ id: q.id, format: q.format, hook: q.hook, chain_id: q.chain_id });
 
   const now = new Date();
   const thisMonday = mondayOf(new Date(`${chicagoIsoDate(now)}T00:00:00Z`));

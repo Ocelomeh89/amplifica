@@ -18,7 +18,7 @@ export async function createAmplicon(formData: FormData) {
     .insert({ user_id: user.id, ...fields })
     .select("id")
     .single();
-  if (error || !data) throw new Error(error?.message ?? "Could not save the Amplicon.");
+  if (error) throw new Error(error.message);
   if (investmentsOn(user.id)) await saveSplit(supabase, data.id, allocs);
 
   revalidatePath("/amplicons");
@@ -59,7 +59,7 @@ export async function duplicateAmplicon(formData: FormData) {
     .select("name, ai_type, income_type, is_bonus, face_value, term_months, interest_pct, start_date")
     .eq("id", id)
     .single();
-  if (fetchErr || !src) throw new Error(fetchErr?.message ?? "Amplicon not found");
+  if (fetchErr) throw new Error(fetchErr.message);
 
   const { data: copy, error } = await supabase.from("amplicons").insert({
     user_id: user.id,
@@ -72,7 +72,7 @@ export async function duplicateAmplicon(formData: FormData) {
     interest_pct: src.interest_pct,
     start_date: src.start_date,
   }).select("id").single();
-  if (error || !copy) throw new Error(error?.message ?? "Could not copy the Amplicon.");
+  if (error) throw new Error(error.message);
 
   // The copy starts with the same split as the original's current version.
   const { versions } = await readSplitHistory(supabase, id);
@@ -96,7 +96,7 @@ export async function restoreSplit(formData: FormData) {
     .select("amplicon_id")
     .eq("id", splitId)
     .single();
-  if (error || !split) throw new Error(error?.message ?? "Split version not found");
+  if (error) throw new Error(error.message);
   const { versions } = await readSplitHistory(supabase, split.amplicon_id);
   const target = versions.find((v) => v.id === splitId);
   if (!target) throw new Error("Split version not found");

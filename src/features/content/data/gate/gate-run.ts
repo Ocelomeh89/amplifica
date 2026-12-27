@@ -35,5 +35,5 @@ export function sweepInBackground(userId: string, ids: string[]): void {
       process.env.NEXT_PUBLIC_SITE_URL ?? "https://amplificawealth.com"
     );
   };
-  waitUntil(run().catch((e) => console.error("brand gate: background sweep failed", e instanceof Error ? e.message : e)));
+  waitUntil(run().catch((e: unknown) => console.error("brand gate: background sweep failed", e instanceof Error ? e.message : e)));
 }

@@ -85,13 +85,13 @@ export function normalizePosts(posts: PostForMath[], now: Date, windowDays = WIN
   }
 
   return withRates.map(({ reach24, ...p }) => {
-    const b = baselines.get(groupKey(p))!;
+    const b = baselines.get(groupKey(p));
     return {
       ...p,
-      n_saves: ratio(p.saves_rate, b.saves),
-      n_shares: ratio(p.shares_rate, b.shares),
-      n_watch: ratio(p.watch_s, b.watch),
-      n_reach: ratio(reach24, b.reach),
+      n_saves: ratio(p.saves_rate, b?.saves ?? null),
+      n_shares: ratio(p.shares_rate, b?.shares ?? null),
+      n_watch: ratio(p.watch_s, b?.watch ?? null),
+      n_reach: ratio(reach24, b?.reach ?? null),
     };
   });
 }

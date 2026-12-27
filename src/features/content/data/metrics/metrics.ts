@@ -1,5 +1,6 @@
 import type { MetricSnapshot, Platform } from "@/features/content/engine/types";
 import type { Pull } from "../pulls/types";
+import { keysOf, messageOf } from "@/shared/guards";
 
 // Storing a pull, behind an interface like ingest.ts so the logic is tested
 // without Supabase. Idempotent by construction: posts and comments are
@@ -91,7 +92,7 @@ export async function runMetricsCron(input: {
   const captured_at = input.now.toISOString();
   const platforms: CronReport["platforms"] = {};
   let failures = 0;
-  const keys = Object.keys(input.pulls) as CronPlatform[];
+  const keys = keysOf(input.pulls);
   for (const platform of keys) {
     const pull = input.pulls[platform];
     if (!pull) continue;
@@ -106,7 +107,7 @@ export async function runMetricsCron(input: {
       if (counts.posts === 0 && result.errors.length > 0) failures += 1;
     } catch (e) {
       console.error(`content metrics: ${platform} failed`, e);
-      platforms[platform] = { posts: 0, snapshots: 0, comments: 0, media: 0, errors: [`${platform}: ${(e as Error).message}`] };
+      platforms[platform] = { posts: 0, snapshots: 0, comments: 0, media: 0, errors: [`${platform}: ${messageOf(e)}`] };
       failures += 1;
     }
   }

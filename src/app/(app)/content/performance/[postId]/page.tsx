@@ -29,7 +29,7 @@ export default async function PostPage({
   searchParams: { back?: string | string[] };
 }) {
   const { supabase, user } = await requireContentOwner();
-  if (!z.string().uuid().safeParse(params.postId).success) notFound();
+  if (!z.uuid().safeParse(params.postId).success) notFound();
   const detail = await loadPostDetail(supabase, user.id, params.postId, new Date());
   if (!detail) notFound();
   const { post, figures, insights, live, recreations, sourceMultiplier, topics, isTest } = detail;

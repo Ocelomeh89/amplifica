@@ -11,6 +11,7 @@ import BuildNowButton from "./BuildNowButton";
 import GateFailedList from "./GateFailedList";
 import { DoubleDownList, SkipList } from "./ReviewLists";
 import Card from "@/shared/ui/Card";
+import { fromJson } from "@/shared/guards";
 
 const shortDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -59,6 +60,47 @@ function Posts({ title, posts, empty }: { title: string; posts: ReviewPost[]; em
   );
 }
 
+function TestCard({ test }: { test: TestSection }) {
+  return (
+    <Card title="This week's test">
+      <p className="text-sm">{test.question}</p>
+      {test.state === "open" && test.owes.length > 0 && <p className="text-xs text-sub mt-1">Still to do: {test.owes.join(", ")}</p>}
+      {test.state === "judged" && [test.verdict, test.conclusion].filter(Boolean).map((line, i) => <p key={i} className="text-sm mt-1">{line}</p>)}
+      <Link href={test.href} className="text-xs text-purple hover:underline">Open the test</Link>
+    </Card>
+  );
+}
+
+function PillarLine({ name, row }: { name: string; row: ReviewData["pillars"][number] | undefined }) {
+  const multiple = row?.median_multiple;
+  return (
+    <li className="flex justify-between gap-3">
+      <span>{name}</span>
+      <span className="text-sub">
+        {count(row?.posts ?? 0, "post", "posts")} · {multiple != null ? `${multiple.toFixed(1)}x usual views` : "—"}
+      </span>
+    </li>
+  );
+}
+
+function GateFailures({ failures }: { failures: ReviewData["gate"]["failures"] }) {
+  if (failures.length === 0) return null;
+  return (
+    <ul className="text-sm space-y-2">
+      {failures.map((f) => (
+        <li key={f.id}>
+          <div className="font-medium">{f.title}</div>
+          <ul className="text-xs text-sub list-disc pl-4">
+            {f.reasons.map((r, k) => (
+              <li key={k}>{r}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type ReviewPageProps = {
   review: ContentReview | null;
   weeks: string[];
@@ -85,8 +127,8 @@ export default function ReviewPage({ review, weeks, skips, gateFailed, test, sug
       </div>
     );
   }
-  const data = review.review as unknown as ReviewData;
-  const doubleDown = (review.double_down ?? []) as unknown as FocusEntry[];
+  const data = fromJson<ReviewData>(review.review);
+  const doubleDown = fromJson<FocusEntry[]>(review.double_down ?? []);
   const weekEnd = addDays(review.week_start, 6);
 
   return (
@@ -130,15 +172,7 @@ export default function ReviewPage({ review, weeks, skips, gateFailed, test, sug
       )}
       <SkipList rows={skips} topics={topics} today={today} />
 
-      {test && (
-        <Card title="This week's test">
-          <p className="text-sm">{test.question}</p>
-          {test.state === "open" && test.owes.length > 0 && <p className="text-xs text-sub mt-1">Still to do: {test.owes.join(", ")}</p>}
-          {test.state === "judged" && test.verdict && <p className="text-sm mt-1">{test.verdict}</p>}
-          {test.state === "judged" && test.conclusion && <p className="text-sm mt-1">{test.conclusion}</p>}
-          <Link href={test.href} className="text-xs text-purple hover:underline">Open the test</Link>
-        </Card>
-      )}
+      {test && <TestCard test={test} />}
       {suggestions && (
         <Card title="New creator suggestions">
           <p className="text-sm">
@@ -150,18 +184,7 @@ export default function ReviewPage({ review, weeks, skips, gateFailed, test, sug
 
       <Card title="Pillar spread">
         <ul className="text-sm space-y-1">
-          {PILLARS.map((p) => {
-            const row = data.pillars.find((x) => x.pillar === p.slug);
-            const posts = row?.posts ?? 0;
-            return (
-              <li key={p.slug} className="flex justify-between gap-3">
-                <span>{p.name}</span>
-                <span className="text-sub">
-                  {count(posts, "post", "posts")} · {row?.median_multiple != null ? `${row.median_multiple.toFixed(1)}x usual views` : "—"}
-                </span>
-              </li>
-            );
-          })}
+          {PILLARS.map((p) => <PillarLine key={p.slug} name={p.name} row={data.pillars.find((x) => x.pillar === p.slug)} />)}
         </ul>
       </Card>
 
@@ -169,24 +192,7 @@ export default function ReviewPage({ review, weeks, skips, gateFailed, test, sug
         <p className="text-sm mb-2">
           {count(data.gate.checked, "idea", "ideas")} checked. {data.gate.passed} passed as written, {data.gate.rewritten} after a rewrite, {data.gate.failed} didn&apos;t pass.
         </p>
-        {newest ? (
-          <GateFailedList rows={gateFailed} />
-        ) : (
-          data.gate.failures.length > 0 && (
-            <ul className="text-sm space-y-2">
-              {data.gate.failures.map((f) => (
-                <li key={f.id}>
-                  <div className="font-medium">{f.title}</div>
-                  <ul className="text-xs text-sub list-disc pl-4">
-                    {f.reasons.map((r, k) => (
-                      <li key={k}>{r}</li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          )
-        )}
+        {newest ? <GateFailedList rows={gateFailed} /> : <GateFailures failures={data.gate.failures} />}
       </Card>
 
       <EarlierWeeks weeks={weeks} current={review.week_start} />

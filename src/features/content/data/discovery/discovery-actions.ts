@@ -7,7 +7,7 @@ import { FIND_NOW_DAILY_CAP } from "@/features/content/engine/discovery";
 import { addSuggestion, declineSuggestion } from "./discovery";
 import { runDiscovery } from "./discovery-run";
 import { requireContentOwner } from "../owner";
-import { chicagoDayStart } from "../recreate/recreate";
+import { chicagoDayStart } from "@/features/content/engine/best-times";
 import { supabaseDiscoveryDb } from "./supabase-discovery-db";
 
 // The Creators page's suggestion block. Each action opens with the owner gate; the writes go through
@@ -15,7 +15,7 @@ import { supabaseDiscoveryDb } from "./supabase-discovery-db";
 
 export type DiscoveryActionResult = { error: string | null };
 
-const idSchema = z.object({ id: z.string().uuid() });
+const idSchema = z.object({ id: z.uuid() });
 const declineSchema = idSchema.extend({ reason: z.string() });
 
 export async function addSuggestedAction(formData: FormData): Promise<DiscoveryActionResult> {

@@ -198,7 +198,7 @@ class Ctx {
   rule1(): Question[] {
     const judged = this.input.past
       .filter((p) => p.status === "judged" && p.judged_at)
-      .sort((x, y) => (y.judged_at as string).localeCompare(x.judged_at as string))[0];
+      .sort((x, y) => (y.judged_at ?? "").localeCompare(x.judged_at ?? ""))[0];
     if (!judged || (judged.verdict !== "a" && judged.verdict !== "b")) return [];
     const winner = judged.verdict === "a" ? judged.a : judged.b;
     const faced = new Set(this.pastAsked(judged.variable).flatMap((p) => (p.a === winner ? [p.b] : p.b === winner ? [p.a] : [])));

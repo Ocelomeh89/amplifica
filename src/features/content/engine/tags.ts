@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PILLAR_SLUGS, pillarName } from "./brand";
+import { isOneOf, keysOf, mapKeys } from "@/shared/guards";
 
 // The six choices Miguel makes on a post, as values the tagging routine, the
 // endpoint, the migration checks and the Performance page all share. Slices 3
@@ -42,10 +43,7 @@ export const POST_STYLES = [
 ] as const;
 
 export type HookType = (typeof HOOK_TYPES)[number];
-export type OnscreenText = (typeof ONSCREEN_TEXT)[number];
 export type Message = (typeof MESSAGES)[number];
-export type CtaType = (typeof CTA_TYPES)[number];
-export type PostStyle = (typeof POST_STYLES)[number];
 
 export const TAG_NAMES = [
   "hook_type",
@@ -84,12 +82,12 @@ const LISTS = {
 
 const titleCase = (slug: string) => slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 /** Slug to display label. Slugs shared by lists (none) read the same in each. */
-export const TAG_LABELS: Record<string, string> = Object.fromEntries([
+export const TAG_LABELS: Record<string, string> = Object.fromEntries<string>([
   ...Object.values(LISTS)
     .flat()
-    .map((s) => [s, titleCase(s)]),
-  ...PILLAR_SLUGS.map((s) => [s, pillarName(s)]),
-  ...LEGACY_MESSAGES.map((s) => [s, `${titleCase(s)} (old)`]),
+    .map((s) => [s, titleCase(s)] as const),
+  ...PILLAR_SLUGS.map((s) => [s, pillarName(s)] as const),
+  ...LEGACY_MESSAGES.map((s) => [s, `${titleCase(s)} (old)`] as const),
 ]);
 
 export type PostTags = {
@@ -139,10 +137,9 @@ export type TagFilter = { name: FilterName; value: string };
 const CAPTION_LENGTHS = ["short", "medium", "long"] as const;
 
 function validValue(name: string, value: string): name is FilterName {
-  if (name === "caption_length") return (CAPTION_LENGTHS as readonly string[]).includes(value);
-  if ((COVER_NAMES as readonly string[]).includes(name)) return value === "true" || value === "false";
-  const list = (LISTS as Record<string, readonly string[]>)[name];
-  return !!list && list.includes(value);
+  if (name === "caption_length") return isOneOf(CAPTION_LENGTHS, value);
+  if (isOneOf(COVER_NAMES, name)) return value === "true" || value === "false";
+  return isOneOf(keysOf(LISTS), name) && isOneOf<string>(LISTS[name], value);
 }
 
 /** Reads repeated `tag=name:value` params. Unknown names or values are dropped; duplicates collapse. */
@@ -157,7 +154,7 @@ export function parseTagFilters(param: string | string[] | undefined): TagFilter
     const value = item.slice(i + 1);
     if (!validValue(name, value) || seen.has(item)) continue;
     seen.add(item);
-    out.push({ name: name as FilterName, value });
+    out.push({ name, value });
   }
   return out;
 }
@@ -177,12 +174,12 @@ export function filterByTags<T extends PostTags & { caption: string }>(posts: T[
 const hookText = z.string().max(500);
 // A record keyed by an enum demands every key, so confidence is a partial strict object.
 const confidenceSchema = z
-  .object(Object.fromEntries(POST_TAG_NAMES.map((n) => [n, z.number().min(0).max(1).optional()])) as Record<PostTagName, z.ZodOptional<z.ZodNumber>>)
+  .object(mapKeys(POST_TAG_NAMES, () => z.number().min(0).max(1).optional()))
   .strict();
 
 export const tagPostSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     hook_type: z.enum(HOOK_TYPES).optional(),
     onscreen_text: z.enum(ONSCREEN_TEXT).optional(),
     message: z.enum(MESSAGES).optional(),
@@ -201,4 +198,3 @@ export const tagPostSchema = z
   .strict();
 
 export const tagBodySchema = z.object({ posts: z.array(tagPostSchema).min(1).max(25) }).strict();
-export type TagPostInput = z.infer<typeof tagPostSchema>;

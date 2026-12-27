@@ -81,46 +81,72 @@ export async function loadActiveFocus(userId: string, day: string): Promise<Acti
 const sameValue = (a: { dimension: FocusDimension; value: string }, b: { dimension: FocusDimension; value: string }) => a.dimension === b.dimension && a.value === b.value;
 const counts = (e: FocusEntry) => ({ won: e.won, lost: e.lost, flat: e.flat, total: e.total });
 
+type NewRow = Omit<FocusRow, "id">;
+type Decided = { weekStart: string; reviewDay: string; entries: FocusEntry[] };
+
+const reviewRow = (kind: FocusKind, e: FocusEntry, { weekStart, reviewDay }: Decided, ends_on: string | null): NewRow => ({
+  kind,
+  dimension: e.dimension,
+  value: e.value,
+  ...counts(e),
+  source: "review",
+  review_week: weekStart,
+  lifted_at: null,
+  protected_until: null,
+  starts_on: reviewDay,
+  ends_on,
+});
+
+/** This week's skips follow the decision: a running one keeps its dates, one no longer decided goes, a lifted one stays. Returns the new ones. */
+async function syncSkips(db: FocusDb, rows: FocusRow[], d: Decided): Promise<NewRow[]> {
+  const added: NewRow[] = [];
+  const mine = rows.filter((r) => r.source === "review" && r.kind === "skip" && r.review_week === d.weekStart);
+  for (const e of d.entries) {
+    const existing = mine.find((r) => sameValue(r, e));
+    if (existing) {
+      if (existing.lifted_at === null) await db.update(existing.id, counts(e));
+      continue;
+    }
+    // A value already under a running skip from another week, or protected after a Bring back, is not skipped again.
+    const covered = rows.some((r) => r.kind === "skip" && sameValue(r, e) && (isActive(r, d.reviewDay) || (r.protected_until !== null && r.protected_until > d.reviewDay)));
+    if (!covered) added.push(reviewRow("skip", e, d, skipEnd(d.reviewDay)));
+  }
+  const withdrawn = mine.filter((r) => r.lifted_at === null && !d.entries.some((e) => sameValue(r, e))).map((r) => r.id);
+  if (withdrawn.length > 0) await db.remove(withdrawn);
+  return added;
+}
+
+/** The review's double-down list becomes the decision; test double-downs are not touched. Returns the new ones. */
+async function syncDoubleDowns(db: FocusDb, rows: FocusRow[], d: Decided): Promise<NewRow[]> {
+  const added: NewRow[] = [];
+  const mine = rows.filter((r) => r.source === "review" && r.kind === "double_down");
+  for (const e of d.entries) {
+    const open = mine.find((r) => r.ends_on === null && sameValue(r, e));
+    const closedSameWeek = mine.find((r) => r.ends_on !== null && r.review_week === d.weekStart && sameValue(r, e));
+    if (open) await db.update(open.id, counts(e));
+    else if (closedSameWeek) await db.update(closedSameWeek.id, { ...counts(e), ends_on: null });
+    else added.push(reviewRow("double_down", e, d, null));
+  }
+  for (const r of mine) {
+    if (r.ends_on === null && !d.entries.some((e) => sameValue(r, e))) await db.update(r.id, { ends_on: d.reviewDay });
+  }
+  return added;
+}
+
 /**
- * Stores a review's decisions. Skips of this review_week follow the decision (a running skip keeps its dates, one no
- * longer decided is withdrawn, a lifted one is never touched), and skips of other weeks are never touched. The
- * double-down list is replaced only by the newest week's review; test double-downs are never touched.
+ * Stores a review's decisions. Skips of other weeks are never touched. Only the newest week's review replaces the
+ * double-down list.
  */
 export async function applyReviewFocus(
   db: FocusDb,
   a: { weekStart: string; newest: boolean; decided: { doubleDown: FocusEntry[]; skip: FocusEntry[] }; /** Leave every skip row as it is (untagged posts make the sample unreliable). */ holdSkips?: boolean }
 ): Promise<void> {
-  const reviewDay = addDays(a.weekStart, 7);
+  const week = { weekStart: a.weekStart, reviewDay: addDays(a.weekStart, 7) };
   const rows = await db.rows();
-  const inserts: Omit<FocusRow, "id">[] = [];
-  const base = { source: "review" as const, review_week: a.weekStart, lifted_at: null, protected_until: null };
-
-  const mine = rows.filter((r) => r.source === "review" && r.kind === "skip" && r.review_week === a.weekStart);
-  for (const e of a.holdSkips ? [] : a.decided.skip) {
-    const existing = mine.find((r) => sameValue(r, e));
-    // A value already under a running skip from another week, or protected after a Bring back, is not skipped again.
-    const covered = rows.some((r) => r.kind === "skip" && sameValue(r, e) && (isActive(r, reviewDay) || (r.protected_until !== null && r.protected_until > reviewDay)));
-    if (!existing && covered) continue;
-    if (!existing) inserts.push({ kind: "skip", dimension: e.dimension, value: e.value, ...counts(e), ...base, starts_on: reviewDay, ends_on: skipEnd(reviewDay) });
-    else if (existing.lifted_at === null) await db.update(existing.id, counts(e));
-  }
-  const withdrawn = a.holdSkips ? [] : mine.filter((r) => r.lifted_at === null && !a.decided.skip.some((e) => sameValue(r, e))).map((r) => r.id);
-  if (withdrawn.length > 0) await db.remove(withdrawn);
-
-  if (a.newest) {
-    const reviewRows = rows.filter((r) => r.source === "review" && r.kind === "double_down");
-    for (const e of a.decided.doubleDown) {
-      const open = reviewRows.find((r) => r.ends_on === null && sameValue(r, e));
-      const closedSameWeek = reviewRows.find((r) => r.ends_on !== null && r.review_week === a.weekStart && sameValue(r, e));
-      if (open) await db.update(open.id, counts(e));
-      else if (closedSameWeek) await db.update(closedSameWeek.id, { ...counts(e), ends_on: null });
-      else inserts.push({ kind: "double_down", dimension: e.dimension, value: e.value, ...counts(e), ...base, starts_on: reviewDay, ends_on: null });
-    }
-    for (const r of reviewRows) {
-      if (r.ends_on === null && !a.decided.doubleDown.some((e) => sameValue(r, e))) await db.update(r.id, { ends_on: reviewDay });
-    }
-  }
-  if (inserts.length > 0) await db.insert(inserts);
+  const skips = a.holdSkips ? [] : await syncSkips(db, rows, { ...week, entries: a.decided.skip });
+  const doubleDowns = a.newest ? await syncDoubleDowns(db, rows, { ...week, entries: a.decided.doubleDown }) : [];
+  const added = [...skips, ...doubleDowns];
+  if (added.length > 0) await db.insert(added);
 }
 
 /** Ends a running skip at once, protects the value for 90 days, and gives its hidden ideas a fresh Inbox clock. */

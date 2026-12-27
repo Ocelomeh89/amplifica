@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FORMATS, type Format } from "./types";
 import type { LintHit } from "./lint";
+import { isOneOf, isRecord } from "@/shared/guards";
 
 // The draft contract between /content-draft and the app, plus the vault path
 // rules. Pure. The vault folder is the one approved exception to the vault's
@@ -39,42 +40,34 @@ export function parseVaultPath(path: string): { format: Format; filename: string
   if (!prefix.every((p, i) => parts[i] === p)) return null;
   const format = parts[prefix.length];
   const filename = parts[prefix.length + 1];
-  if (!(FORMATS as readonly string[]).includes(format)) return null;
+  if (!isOneOf(FORMATS, format)) return null;
   if (!VAULT_FILENAME.test(filename)) return null;
-  return { format: format as Format, filename };
+  return { format, filename };
 }
 
 export const draftPostSchema = z.object({
-  idea_id: z.string().uuid(),
+  idea_id: z.uuid(),
   raw: z.string().min(1).max(20_000),
   humanized: z.string().min(1).max(20_000),
   obsidian_path: z.string().refine((p) => parseVaultPath(p) !== null, "obsidian_path must be C - Writing/Content/<format>/<name>.md"),
   model: z.string().max(80).default(""),
   redo: z.boolean().default(false),
 });
-export type DraftPost = z.infer<typeof draftPostSchema>;
 
 export function parseLintHits(value: unknown): LintHit[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (h): h is LintHit =>
-      !!h &&
-      typeof h === "object" &&
-      ((h as LintHit).level === "block" || (h as LintHit).level === "warn") &&
-      typeof (h as LintHit).rule === "string" &&
-      typeof (h as LintHit).excerpt === "string"
-  );
+  const isHit = (h: unknown): h is LintHit => isRecord(h) && isOneOf(["block", "warn"], h.level) && typeof h.rule === "string" && typeof h.excerpt === "string";
+  return Array.isArray(value) ? value.filter(isHit) : [];
 }
 
 export type DraftState = { stage: "raw" | "humanized" | "edited"; version: number; block: number; warn: number };
 
 /** The newest draft row's stage and lint counts; null when there are no rows. */
-export function summarizeDraft(rows: { version: number; stage: string; lint: unknown }[]): DraftState | null {
+export function summarizeDraft(rows: { version: number; stage: DraftState["stage"]; lint: unknown }[]): DraftState | null {
   if (rows.length === 0) return null;
   const latest = rows.reduce((a, b) => (b.version > a.version ? b : a));
   const hits = parseLintHits(latest.lint);
   return {
-    stage: latest.stage as DraftState["stage"],
+    stage: latest.stage,
     version: latest.version,
     block: hits.filter((h) => h.level === "block").length,
     warn: hits.filter((h) => h.level === "warn").length,

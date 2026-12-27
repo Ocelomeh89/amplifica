@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PILLAR_MESSAGES } from "./recreate";
 import { CTA_TYPES, HOOK_TYPES, MESSAGES, ONSCREEN_TEXT, POST_STYLES, TAG_NAMES } from "./tags";
+import { mapKeys } from "@/shared/guards";
 
 // Slice 6: labelling a popular competitor Reel with Miguel's own tag lists, from its
 // cover image, caption and duration. Plus two fields only competitors carry: the belief
@@ -11,7 +12,7 @@ export const COMPETITOR_TAG_TOOL = "record_competitor_tags";
 export const COMPETITOR_TAG_MODEL = "claude-sonnet-5-5";
 
 const REEL_STYLES = POST_STYLES.filter((s) => s !== "carousel" && s !== "image");
-const orBlank = <T extends readonly [string, ...string[]]>(values: T) => z.union([z.enum(values), z.literal("")]);
+const orBlank = <const T extends readonly string[]>(values: T) => z.union([z.enum(values), z.literal("")]);
 
 export const competitorTagSchema = z
   .object({
@@ -21,10 +22,10 @@ export const competitorTagSchema = z
     cover_text: z.boolean(),
     cover_number: z.boolean(),
     cta_type: orBlank(CTA_TYPES),
-    post_style: orBlank(REEL_STYLES as unknown as readonly [string, ...string[]]),
+    post_style: orBlank(REEL_STYLES),
     message: orBlank(MESSAGES),
     hook_text: z.string().max(200),
-    tag_confidence: z.object(Object.fromEntries(TAG_NAMES.map((n) => [n, z.number().min(0).max(1)])) as Record<(typeof TAG_NAMES)[number], z.ZodNumber>),
+    tag_confidence: z.object(mapKeys(TAG_NAMES, () => z.number().min(0).max(1))),
     pushes_belief: z.string().max(120).nullable(),
     format_note: z.string().max(160).nullable(),
   })

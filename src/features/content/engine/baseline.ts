@@ -148,14 +148,14 @@ export function viewsBaselines(posts: PostForBaseline[], now: Date): Map<string,
 
 export type MultiplierMode = "pending" | "matched" | "settled" | "none";
 export type Multiplier = { n_views: number | null; mode: MultiplierMode; day: number | null; thin: boolean };
+export const NO_MULTIPLIER: Multiplier = { n_views: null, mode: "none", day: null, thin: false };
 
 /** Views against the typical post at the same age; the settled median only for posts with no matched value. */
 export function viewsMultiplier(post: PostForBaseline, baseline: GroupBaseline | undefined, now: Date): Multiplier {
   const hours = ageHours(post.posted_at, now);
   if (hours < PENDING_HOURS) return { n_views: null, mode: "pending", day: null, thin: false };
   const ageDays = Math.floor(hours / 24);
-  const none: Multiplier = { n_views: null, mode: "none", day: null, thin: false };
-  if (!baseline) return none;
+  if (!baseline) return NO_MULTIPLIER;
   const n = Math.min(ageDays, CANONICAL_DAY);
   const sample = baseline.day[n];
   const atDay = dayViews(post.series, post.posted_at, n);
@@ -166,7 +166,7 @@ export function viewsMultiplier(post: PostForBaseline, baseline: GroupBaseline |
   if (ageDays >= SETTLED_MIN_AGE_DAYS && latest !== null && baseline.p50 != null && baseline.p50 > 0) {
     return { n_views: latest / baseline.p50, mode: "settled", day: null, thin: baseline.thin };
   }
-  return none;
+  return NO_MULTIPLIER;
 }
 
 export type Status = "Pending" | "Lagging" | "Normal" | "Promising" | "Viral";

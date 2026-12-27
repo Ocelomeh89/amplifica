@@ -13,7 +13,7 @@ import { startConclusionsInBackground, startProposalInBackground } from "./test-
 
 export type TestActionResult = { error: string | null; message?: string };
 
-const skipSchema = z.object({ id: z.string().uuid(), reason: z.string().trim().min(1).max(SKIP_REASON_MAX) });
+const skipSchema = z.object({ id: z.uuid(), reason: z.string().trim().min(1).max(SKIP_REASON_MAX) });
 
 /** Asks for the next test. The card arrives a few minutes later; the page refreshes while it is made. */
 export async function proposeTestAction(): Promise<TestActionResult> {
@@ -42,7 +42,7 @@ export async function skipTestAction(formData: FormData): Promise<TestActionResu
 // Blank is "not typed": views are required, saves and shares are not.
 const count = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : typeof v === "string" ? Number(v) : v), z.number().int().min(0).nullable());
 const numbersSchema = z.object({
-  testId: z.string().uuid(),
+  testId: z.uuid(),
   label: z.enum(["a", "b"]),
   views: count.refine((v): v is number => v !== null),
   saves: count,
@@ -72,7 +72,7 @@ export async function saveNumbersAction(formData: FormData): Promise<TestActionR
   }
 }
 
-const readSchema = z.object({ testId: z.string().uuid() });
+const readSchema = z.object({ testId: z.uuid() });
 
 /** Judges the open test from the two typed numbers, applies the verdict's follow-ups and starts the conclusion. */
 export async function readResultAction(formData: FormData): Promise<TestActionResult> {

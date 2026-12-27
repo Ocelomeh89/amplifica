@@ -6,13 +6,14 @@ import ContentTabs from "@/features/content/ui/ContentTabs";
 import QueueCard from "@/features/content/ui/QueueCard";
 import SharpenPanel from "@/features/content/ui/SharpenPanel";
 import { FORMATS, FORMAT_LABEL, type Format } from "@/features/content/engine/types";
+import { isOneOf, mapKeys } from "@/shared/guards";
 
 export default async function ContentQueuePage({ searchParams }: { searchParams: { format?: string } }) {
   const { supabase, user } = await requireContentOwner();
-  const format: Format = FORMATS.includes(searchParams.format as Format) ? (searchParams.format as Format) : "reel";
+  const format: Format = isOneOf(FORMATS, searchParams.format) ? searchParams.format : "reel";
 
   const all = await loadQueued(supabase, user.id);
-  const counts = Object.fromEntries(FORMATS.map((f) => [f, all.filter((i) => i.format === f).length])) as Record<Format, number>;
+  const counts = mapKeys(FORMATS, (f) => all.filter((i) => i.format === f).length);
   const list = all.filter((i) => i.format === format);
   const drafts = await loadDraftStates(supabase, user.id, list.map((i) => i.id));
   const sharp = await loadSharpenStates(supabase, user.id, list, new Date());

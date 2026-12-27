@@ -15,11 +15,6 @@ export function fmtUSD0(n: number): string {
   return `${sign}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 }
 
-export function fmtMUSD(usd: number): string {
-  if (!isFinite(usd)) return "—";
-  return `$${(usd / 1_000_000).toFixed(2)}M`;
-}
-
 export function fmtKUSD(usd: number): string {
   if (!isFinite(usd)) return "—";
   return `$${(usd / 1_000).toFixed(1)}k`;

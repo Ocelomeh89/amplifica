@@ -9,6 +9,7 @@ import { valueLabel } from "@/features/content/engine/experiments";
 import { POSTING_NOTE } from "@/features/content/engine/test-lab-card";
 import { PROMOTE_LINE } from "@/features/content/engine/test-lab-verdict";
 import Card from "@/shared/ui/Card";
+import { fromJson } from "@/shared/guards";
 
 // The open test: the question, the two versions, what to record, and where the numbers go. After the verdict the same
 // card shows each version's first-day numbers, the winner and the conclusion.
@@ -78,7 +79,7 @@ function NumbersForm({ testId, v }: { testId: string; v: VersionRow }) {
 function Version({ test, v, labelOf }: { test: TestView; v: VersionRow; labelOf: (value: string) => string }) {
   const judged = test.status === "judged";
   const won = judged && test.verdict === v.label;
-  const outline = Array.isArray(v.outline) ? (v.outline as string[]) : [];
+  const outline = Array.isArray(v.outline) ? fromJson<string[]>(v.outline) : [];
   const figures = [count(v.views_24h, "views"), count(v.saves_24h, "saves"), count(v.shares_24h, "shares")].filter(Boolean);
   return (
     <div className="border border-edge rounded-lg p-3">
@@ -173,7 +174,7 @@ function SkipForm({ id }: { id: string }) {
 
 export default function TestCard({ test, labels }: { test: TestView; labels: Record<string, string> }) {
   const labelOf = (value: string) => (test.variable === "topic" ? (labels[value] ?? topicLabel(value)) : valueLabel(value));
-  const notes = (test.notes ?? {}) as Notes;
+  const notes = fromJson<Notes | null>(test.notes) ?? {};
   const judged = test.status === "judged";
   return (
     <Card title={judged ? "Latest result" : "Open test"}>
@@ -197,9 +198,9 @@ export default function TestCard({ test, labels }: { test: TestView; labels: Rec
 
       {!judged && (
         <div className="mt-4 text-sm space-y-1">
-          {notes.record_once && <p>{notes.record_once}</p>}
-          {notes.record_twice && <p>{notes.record_twice}</p>}
-          {notes.cuts && <p>{notes.cuts}</p>}
+          {[notes.record_once, notes.record_twice, notes.cuts].filter(Boolean).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
           <p className="text-sub">{POSTING_NOTE}</p>
         </div>
       )}

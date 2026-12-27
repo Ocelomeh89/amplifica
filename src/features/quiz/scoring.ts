@@ -5,6 +5,7 @@ import {
   QUIZ_LENGTH,
   type ArchetypeKey,
 } from "./content";
+import { keysOf, mapKeys } from "@/shared/guards";
 
 export interface QuizScore {
   scores: Record<ArchetypeKey, number>;
@@ -32,16 +33,11 @@ export function scoreAnswers(answers: readonly number[]): QuizScore {
   if (answers.length !== QUIZ_LENGTH) {
     throw new Error(`expected ${QUIZ_LENGTH} answers, got ${answers.length}`);
   }
-  const scores = Object.fromEntries(ARCHETYPE_KEYS.map((k) => [k, 0])) as Record<
-    ArchetypeKey,
-    number
-  >;
+  const scores = mapKeys(ARCHETYPE_KEYS, () => 0);
   answers.forEach((choice, q) => {
     const option = QUESTIONS[q].options[choice];
     if (!option) throw new Error(`answer ${choice} is out of range for question ${q + 1}`);
-    for (const [key, points] of Object.entries(option.weights) as [ArchetypeKey, number][]) {
-      scores[key] += points;
-    }
+    for (const key of keysOf(option.weights)) scores[key] += option.weights[key] ?? 0;
   });
   const [archetype, runnerUp] = rankArchetypes(scores);
   return { scores, archetype, runnerUp };

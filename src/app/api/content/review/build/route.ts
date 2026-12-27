@@ -5,6 +5,7 @@ import { authorizeRoutine } from "@/features/content/data/api-auth";
 import { MissingApiKeyError, anthropicToolCaller, type ToolCaller } from "@/features/content/data/claude";
 import { buildReview } from "@/features/content/data/review/review";
 import { supabaseReviewDb } from "@/features/content/data/review/supabase-review-db";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -37,11 +38,11 @@ export async function POST(req: Request) {
   }
   try {
     const r = await buildReview(supabaseReviewDb(createAdminClient(), owner), caller, { weekStart: parsed.data.week_start, now: new Date() });
-    const body = r.body as { url?: string };
-    if (r.status === 200 && body.url) body.url = `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://amplificawealth.com"}${body.url}`;
-    return NextResponse.json(r.body, { status: r.status });
+    if (r.status !== 200) return NextResponse.json(r.body, { status: r.status });
+    const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://amplificawealth.com";
+    return NextResponse.json({ ...r.body, url: `${site}${r.body.url}` });
   } catch (e) {
     console.error("content review build failed", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ error: messageOf(e) }, { status: 500 });
   }
 }

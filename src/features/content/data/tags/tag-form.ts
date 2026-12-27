@@ -20,40 +20,66 @@ const field = (fd: FormData, k: string) => {
   return typeof v === "string" ? v : "";
 };
 
-/**
- * `topics` is the owner's list. A changed topic must be listed under the post's message: the one in this save
- * when it changed too, else the stored one (the form's `orig_message`).
- */
+/** The field's value when Miguel changed it to something; "" (an attempt to clear) counts as unchanged. */
+function changed(fd: FormData, name: string): string | null {
+  const value = field(fd, name);
+  return value === field(fd, `orig_${name}`) || value === "" ? null : value;
+}
+
+class FormError extends Error {}
+const spaced = (name: string) => name.replace(/_/g, " ");
+
+function selectPatch(fd: FormData): Partial<PostTags> {
+  return Object.fromEntries(
+    Object.entries(SELECTS).flatMap(([name, list]) => {
+      const value = changed(fd, name);
+      if (value === null) return [];
+      if (!(list as readonly string[]).includes(value)) throw new FormError(`"${value}" is not a valid ${spaced(name)}.`);
+      return [[name, value]];
+    })
+  );
+}
+
+/** A changed topic must be listed under the post's message: the one in this save when it changed too, else the stored one (`orig_message`). */
+function topicPatch(fd: FormData, topics: Topic[], message: string): Partial<PostTags> {
+  const topic = changed(fd, "topic");
+  if (topic === null) return {};
+  if (!topics.some((t) => t.slug === topic && t.pillar === message)) throw new FormError("Pick a topic that belongs to the post's message.");
+  return { topic };
+}
+
+function coverPatch(fd: FormData): Partial<PostTags> {
+  return Object.fromEntries(
+    COVERS.flatMap((name) => {
+      const value = changed(fd, name);
+      if (value === null) return [];
+      if (value !== "yes" && value !== "no") throw new FormError(`Invalid ${spaced(name)}.`);
+      return [[name, value === "yes"]];
+    })
+  );
+}
+
+/** Hook text may be cleared, unlike a tag. */
+function textPatch(fd: FormData): Partial<PostTags> {
+  return Object.fromEntries(
+    TEXTS.filter((name) => field(fd, name) !== field(fd, `orig_${name}`)).map((name) => {
+      const value = field(fd, name).trim();
+      if (value.length > MAX_HOOK) throw new FormError(`${spaced(name)} is over ${MAX_HOOK} characters.`);
+      return [name, value];
+    })
+  );
+}
+
+/** `topics` is the owner's list. */
 export function readTagForm(fd: FormData, topics: Topic[] = []): { id: string; patch: Partial<PostTags> } | { error: string } {
   const id = field(fd, "id");
   if (!id) return { error: "Missing post." };
-  const patch: Record<string, unknown> = {};
-
-  for (const [name, list] of Object.entries(SELECTS)) {
-    const value = field(fd, name);
-    if (value === field(fd, `orig_${name}`) || value === "") continue; // unchanged, or an attempt to clear
-    if (!(list as readonly string[]).includes(value)) return { error: `"${value}" is not a valid ${name.replace(/_/g, " ")}.` };
-    patch[name] = value;
+  try {
+    const selects = selectPatch(fd);
+    const patch = { ...selects, ...topicPatch(fd, topics, selects.message ?? field(fd, "orig_message")), ...coverPatch(fd), ...textPatch(fd) };
+    return Object.keys(patch).length === 0 ? { error: "Nothing changed." } : { id, patch };
+  } catch (e) {
+    if (e instanceof FormError) return { error: e.message };
+    throw e;
   }
-  const topic = field(fd, "topic");
-  if (topic !== field(fd, "orig_topic") && topic !== "") {
-    const message = typeof patch.message === "string" ? patch.message : field(fd, "orig_message");
-    const hit = topics.find((t) => t.slug === topic);
-    if (!hit || hit.pillar !== message) return { error: "Pick a topic that belongs to the post's message." };
-    patch.topic = topic;
-  }
-  for (const name of COVERS) {
-    const value = field(fd, name);
-    if (value === field(fd, `orig_${name}`) || value === "") continue;
-    if (value !== "yes" && value !== "no") return { error: `Invalid ${name.replace(/_/g, " ")}.` };
-    patch[name] = value === "yes";
-  }
-  for (const name of TEXTS) {
-    const value = field(fd, name).trim();
-    if (field(fd, name) === field(fd, `orig_${name}`)) continue;
-    if (value.length > MAX_HOOK) return { error: `${name.replace(/_/g, " ")} is over ${MAX_HOOK} characters.` };
-    patch[name] = value;
-  }
-  if (Object.keys(patch).length === 0) return { error: "Nothing changed." };
-  return { id, patch: patch as Partial<PostTags> };
 }

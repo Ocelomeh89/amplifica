@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { POST_TAG_NAMES, tagBodySchema, type PostTagName, type PostTags } from "@/features/content/engine/tags";
 import { resolveTopic, type Topic } from "../topics";
 import { WINDOW_DAYS } from "@/features/content/engine/baseline";
@@ -57,7 +58,7 @@ const isTagName = (k: string): k is PostTagName => (POST_TAG_NAMES as readonly s
 export function pickLocked(values: Partial<PostTags>, locks: string[]): Partial<PostTags> {
   const out: Record<string, unknown> = {};
   for (const k of locks) if (isTagName(k) && values[k] !== undefined) out[k] = values[k];
-  return out as Partial<PostTags>;
+  return out;
 }
 
 export async function getTagQueue(db: TagsDb, lookup: MediaUrlLookup, rawLimit: string | null, now: Date): Promise<Result> {
@@ -82,83 +83,71 @@ export async function getTagQueue(db: TagsDb, lookup: MediaUrlLookup, rawLimit: 
   return { status: 200, body: { posts: out, remaining: Math.max(0, total - posts.length), topics } };
 }
 
+type SentPost = z.infer<typeof tagBodySchema>["posts"][number];
+type TopicChoice = { slug: string } | { skip: string } | null;
+
+/** The topic a post was sent, judged against its pillar: the message in this body, or the locked one stored. A proposed topic joins the list. */
+async function chooseTopic(db: TagsDb, topics: Topic[], { topic, topic_label, message }: SentPost, stored: StoredTags): Promise<TopicChoice> {
+  if (!topic && !topic_label) return null;
+  const pillar = stored.tag_locks.includes("message") ? stored.values.message : (message ?? stored.values.message);
+  const choice = resolveTopic(topics, { topic, topic_label, pillar: pillar ?? "" });
+  if ("slug" in choice && choice.add) {
+    await db.addTopic(choice.add);
+    topics.push(choice.add);
+  }
+  return choice;
+}
+
+/**
+ * Writes with `write` until the row is still at the version it was read at: the lock list can change under us (Miguel
+ * corrects a tag while the routine runs). One re-read and retry on a miss.
+ */
+async function writeUnchanged(db: TagsDb, id: string, first: StoredTags | undefined, write: (stored: StoredTags) => Partial<PostTags>): Promise<{ stored: StoredTags } | { error: "not_found" | "conflict" }> {
+  let stored = first;
+  for (let attempt = 0; attempt < 2 && stored; attempt++) {
+    if (await db.writeTags(id, write(stored), stored.version)) return { stored };
+    stored = (await db.locksFor([id])).get(id);
+  }
+  return { error: stored ? "conflict" : "not_found" };
+}
+
+async function storePostTags(db: TagsDb, topics: Topic[], post: SentPost, first: StoredTags | undefined, now: Date) {
+  const { id, tag_confidence, topic: _topic, topic_label: _label, ...sent } = post;
+  if (!first) return { id, error: "not_found" };
+  const choice = await chooseTopic(db, topics, post, first);
+  const fields = Object.entries({ ...sent, ...(choice && "slug" in choice && { topic: choice.slug }) });
+  const names = fields.map(([k]) => k);
+  const result = await writeUnchanged(db, id, first, ({ tag_locks, tag_confidence: before }) => {
+    const isOpen = ([k]: [string, unknown]) => !tag_locks.includes(k) && (k !== "topic" || names.includes("topic"));
+    const confidence = Object.entries(tag_confidence ?? {}).filter(isOpen);
+    return { ...Object.fromEntries(fields.filter(isOpen)), tag_confidence: { ...before, ...Object.fromEntries(confidence) }, tagged_at: now.toISOString() };
+  });
+  if ("error" in result) return { id, error: result.error };
+  const isLocked = (k: string) => result.stored.tag_locks.includes(k);
+  return { id, written: names.filter((k) => !isLocked(k)), skipped_locked: names.filter(isLocked), ...(choice && "skip" in choice && { topic_skipped: choice.skip }) };
+}
+
 export async function storeTags(db: TagsDb, input: unknown, now: Date): Promise<Result> {
   const parsed = tagBodySchema.safeParse(input);
   if (!parsed.success) return { status: 400, body: { error: "invalid_body", issues: parsed.error.issues } };
-  const stored = await db.locksFor(parsed.data.posts.map((p) => p.id));
-  const results: { id: string; written?: string[]; skipped_locked?: string[]; topic_skipped?: string; error?: string }[] = [];
+  const { posts } = parsed.data;
+  const stored = await db.locksFor(posts.map((p) => p.id));
   // The topic list is read once, and a proposed topic joins it so a later post in the batch reuses it.
-  const wantsTopic = parsed.data.posts.some((p) => p.topic || p.topic_label);
-  const topics = wantsTopic ? await db.topics() : [];
-  for (const post of parsed.data.posts) {
-    let existing = stored.get(post.id);
-    if (!existing) {
-      results.push({ id: post.id, error: "not_found" });
-      continue;
-    }
-    const { id, tag_confidence, topic, topic_label, ...fields } = post;
-    let outcome: { written: string[]; skipped_locked: string[] } | null = null;
-    // The topic is judged against the post's pillar: the message in this body, or the locked one stored.
-    let topicSlug: string | null = null;
-    let topicSkipped: string | undefined;
-    if (topic || topic_label) {
-      const pillar = existing.tag_locks.includes("message") ? existing.values.message : (fields.message ?? existing.values.message);
-      const res = resolveTopic(topics, { topic, topic_label, pillar: pillar ?? "" });
-      if ("skip" in res) topicSkipped = res.skip;
-      else {
-        topicSlug = res.slug;
-        if (res.add) {
-          await db.addTopic(res.add);
-          topics.push(res.add);
-        }
-      }
-    }
-    // The lock list can change under us (Miguel corrects a tag while the routine runs),
-    // so the write is conditional on the version read; one re-read and retry on a miss.
-    for (let attempt = 0; attempt < 2 && existing && !outcome; attempt++) {
-      const patch: Record<string, unknown> = {};
-      const written: string[] = [];
-      const skipped_locked: string[] = [];
-      for (const [k, v] of Object.entries(fields)) {
-        if (v === undefined) continue;
-        if (existing.tag_locks.includes(k)) skipped_locked.push(k);
-        else {
-          patch[k] = v;
-          written.push(k);
-        }
-      }
-      if (topicSlug !== null) {
-        if (existing.tag_locks.includes("topic")) skipped_locked.push("topic");
-        else {
-          patch.topic = topicSlug;
-          written.push("topic");
-        }
-      }
-      const confidence = Object.fromEntries(
-        Object.entries(tag_confidence ?? {}).filter(([k, v]) => v !== undefined && !existing!.tag_locks.includes(k) && !(k === "topic" && patch.topic === undefined))
-      );
-      const ok = await db.writeTags(
-        id,
-        { ...patch, tag_confidence: { ...existing.tag_confidence, ...confidence }, tagged_at: now.toISOString() } as Partial<PostTags>,
-        existing.version
-      );
-      if (ok) outcome = { written, skipped_locked };
-      else existing = (await db.locksFor([id])).get(id);
-    }
-    results.push(outcome ? { id, ...outcome, ...(topicSkipped ? { topic_skipped: topicSkipped } : {}) } : { id, error: existing ? "conflict" : "not_found" });
-  }
+  const topics = posts.some((p) => p.topic || p.topic_label) ? await db.topics() : [];
+  const results = [];
+  for (const post of posts) results.push(await storePostTags(db, topics, post, stored.get(post.id), now));
   return { status: 200, body: { results } };
 }
 
 /** Miguel's correction: write the fields, lock each tag at confidence 1. Hook text is written but not locked. */
 export async function correctTags(db: TagsDb, id: string, patch: Partial<PostTags>): Promise<{ error: string | null }> {
-  let existing = (await db.locksFor([id])).get(id);
   const names = Object.keys(patch).filter(isTagName);
-  for (let attempt = 0; attempt < 2 && existing; attempt++) {
-    const tag_locks = [...new Set([...existing.tag_locks, ...names])];
-    const tag_confidence = { ...existing.tag_confidence, ...Object.fromEntries(names.map((n) => [n, 1])) };
-    if (await db.writeTags(id, { ...patch, tag_locks, tag_confidence }, existing.version)) return { error: null };
-    existing = (await db.locksFor([id])).get(id);
-  }
-  return { error: existing ? "The post changed while saving. Try again." : "Post not found." };
+  const locked = Object.fromEntries(names.map((n) => [n, 1]));
+  const result = await writeUnchanged(db, id, (await db.locksFor([id])).get(id), (stored) => ({
+    ...patch,
+    tag_locks: [...new Set([...stored.tag_locks, ...names])],
+    tag_confidence: { ...stored.tag_confidence, ...locked },
+  }));
+  if (!("error" in result)) return { error: null };
+  return { error: result.error === "conflict" ? "The post changed while saving. Try again." : "Post not found." };
 }

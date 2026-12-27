@@ -16,7 +16,7 @@ export default async function ProjectionEditorPage({
     .select("*")
     .eq("id", params.id)
     .single();
-  if (error || !projection) notFound();
+  if (error) notFound();
 
   return (
     <div className="max-w-5xl">

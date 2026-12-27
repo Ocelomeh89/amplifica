@@ -26,6 +26,7 @@ export default async function TodayPage() {
   const page = await supabaseTodayDb(supabase, user.id).page(day, now);
 
   const bySlot = new Map(page.briefs.map((b) => [b.slot, b]));
+  const moment = bySlot.get(3);
   const cron = page.cronRun;
   const momentPending = page.pendingRuns.some((r) => r.kind === "moment");
   const working = cron?.status === "pending" || page.pendingRuns.length > 0;
@@ -67,9 +68,9 @@ export default async function TodayPage() {
           </Card>
         );
       })}
-      <RunErrors runs={page.failedRuns.slice(0, 2).map((r) => ({ kind: r.kind as "moment" | "swap", error: r.error }))} />
-      {bySlot.get(3) ? (
-        <BriefCard brief={bySlot.get(3)!} />
+      <RunErrors runs={page.failedRuns.slice(0, 2)} />
+      {moment ? (
+        <BriefCard brief={moment} />
       ) : momentPending ? (
         <Card title="From today">
           <p className="text-sm text-sub">Making your brief… This takes a few minutes.</p>

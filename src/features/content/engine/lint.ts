@@ -74,40 +74,40 @@ function excerptAround(text: string, index: number, length: number): string {
 /** Quoted text replaced by spaces of the same length, so match indexes still point into the original. */
 const blankQuoted = (s: string) => s.replace(/"[^"]*"|“[^”]*”/g, (m) => " ".repeat(m.length));
 
-export function lintDraft(format: Format, body: string): LintHit[] {
-  const hits: LintHit[] = [];
+function patternHits(body: string): LintHit[] {
   const unquoted = blankQuoted(body);
+  return PATTERNS.flatMap((p) => {
+    const matches = [...(p.unquoted ? unquoted : body).matchAll(new RegExp(p.re.source, p.re.flags))];
+    const words = matches.map((m) => m[0].toLowerCase());
+    return matches
+      .filter((_m, i) => !p.distinct || words.indexOf(words[i] ?? "") === i)
+      .map((m) => ({ level: p.level, rule: p.id, excerpt: p.distinct ? m[0] : excerptAround(body, m.index, m[0].length) }));
+  });
+}
 
-  for (const p of PATTERNS) {
-    const haystack = p.unquoted ? unquoted : body;
-    const seen = new Set<string>();
-    for (const m of haystack.matchAll(new RegExp(p.re.source, p.re.flags))) {
-      const found = m[0];
-      if (p.distinct) {
-        const key = found.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-      }
-      const excerpt = p.distinct ? found : excerptAround(body, m.index ?? 0, found.length);
-      hits.push({ level: p.level, rule: p.id, excerpt });
+/** What a format's draft breaks: too long, or a newsletter without its calculator instruction. */
+function formatHits(format: Format, body: string): LintHit[] {
+  const block = (rule: string, excerpt: string): LintHit[] => [{ level: "block", rule, excerpt }];
+  switch (format) {
+    case "reel": {
+      const n = wordCount(section(body, "Script") ?? body);
+      return n > REEL_MAX_WORDS ? block("reel-length", `${n} words in the script (max ${REEL_MAX_WORDS})`) : [];
     }
-  }
-
-  if (format === "reel") {
-    const n = wordCount(section(body, "Script") ?? body);
-    if (n > REEL_MAX_WORDS) hits.push({ level: "block", rule: "reel-length", excerpt: `${n} words in the script (max ${REEL_MAX_WORDS})` });
-  }
-  if (format === "story") {
-    const slides = (section(body, "Slides") ?? "").split("\n").filter((l) => /^\s*(?:[-*]|\d+[.)])\s+\S/.test(l)).length;
-    if (slides > STORY_MAX_SLIDES) hits.push({ level: "block", rule: "story-length", excerpt: `${slides} slides (max ${STORY_MAX_SLIDES})` });
-  }
-  if (format === "newsletter") {
-    const hasCalculator = /calculator/i.test(body);
-    const hasUrl = body.toLowerCase().includes(CALCULATOR_URL);
-    if (!hasCalculator || !hasUrl) {
-      hits.push({ level: "block", rule: "newsletter-cta", excerpt: `needs one calculator instruction with ${CALCULATOR_URL} as visible text` });
+    case "story": {
+      const slides = (section(body, "Slides") ?? "").split("\n").filter((l) => /^\s*(?:[-*]|\d+[.)])\s+\S/.test(l)).length;
+      return slides > STORY_MAX_SLIDES ? block("story-length", `${slides} slides (max ${STORY_MAX_SLIDES})`) : [];
     }
+    case "newsletter": {
+      const hasCta = /calculator/i.test(body) && body.toLowerCase().includes(CALCULATOR_URL);
+      return hasCta ? [] : block("newsletter-cta", `needs one calculator instruction with ${CALCULATOR_URL} as visible text`);
+    }
+    case "youtube":
+    case "x":
+      return [];
   }
+}
 
+export function lintDraft(format: Format, body: string): LintHit[] {
+  const hits = [...patternHits(body), ...formatHits(format, body)];
   return [...hits.filter((h) => h.level === "block"), ...hits.filter((h) => h.level === "warn")];
 }

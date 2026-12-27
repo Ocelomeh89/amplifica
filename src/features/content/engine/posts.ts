@@ -22,23 +22,22 @@ export function platformFromUrl(url: string): Platform | null {
 export function externalIdFromUrl(url: string, platform: Platform): string {
   const u = new URL(url);
   const parts = u.pathname.split("/").filter(Boolean);
+  const last = parts[parts.length - 1] ?? "";
+  /** The path part after the first of these markers, or the last part. */
+  const after = (...markers: string[]) => {
+    const i = parts.findIndex((p) => markers.includes(p));
+    return (i >= 0 && parts[i + 1]) || last;
+  };
   switch (platform) {
-    case "instagram": {
-      const i = parts.findIndex((p) => p === "reel" || p === "p" || p === "reels");
-      return i >= 0 && parts[i + 1] ? parts[i + 1] : parts[parts.length - 1] ?? "";
-    }
+    case "instagram":
+      return after("reel", "p", "reels");
     case "youtube": {
-      const v = u.searchParams.get("v");
-      if (v) return v;
-      if (u.hostname.replace(/^www\./, "") === "youtu.be") return parts[0] ?? "";
-      const i = parts.findIndex((p) => p === "shorts" || p === "live" || p === "embed");
-      return i >= 0 && parts[i + 1] ? parts[i + 1] : parts[parts.length - 1] ?? "";
+      const isShortLink = u.hostname.replace(/^www\./, "") === "youtu.be";
+      return u.searchParams.get("v") || (isShortLink ? (parts[0] ?? "") : after("shorts", "live", "embed"));
     }
-    case "x": {
-      const i = parts.indexOf("status");
-      return i >= 0 && parts[i + 1] ? parts[i + 1] : parts[parts.length - 1] ?? "";
-    }
+    case "x":
+      return after("status");
     case "beehiiv":
-      return parts[parts.length - 1] ?? "";
+      return last;
   }
 }

@@ -63,7 +63,7 @@ export async function submitQuiz(formData: FormData): Promise<SubmitQuizState> {
     })
     .select("token")
     .single();
-  if (error || !data) {
+  if (error) {
     console.error("quiz: submission insert failed", error);
     return { error: "Something went wrong. Please try again." };
   }

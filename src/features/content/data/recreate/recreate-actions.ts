@@ -5,7 +5,8 @@ import { waitUntil } from "@vercel/functions";
 import { z } from "zod";
 import { createAdminClient } from "@/shared/supabase/admin";
 import { RECREATE_MODES } from "@/features/content/engine/recreate";
-import { MissingApiKeyError, anthropicToolCaller, type ToolCaller } from "../claude";
+import { toolCaller, type ToolCaller } from "../claude";
+import { formId } from "../action";
 import { requireContentOwner } from "../owner";
 import { pickOption, regenerate, runRecreation, startRecreation, type StartResult } from "./recreate";
 import { supabaseRecreateDb } from "./supabase-recreate-db";
@@ -19,18 +20,8 @@ export type RecreateActionResult = { error: string | null; message?: string; liv
 
 const ON_THE_WAY = "3 options on the way to your Inbox.";
 
-const startSchema = z.object({ postId: z.string().uuid(), mode: z.enum(RECREATE_MODES) });
-const idSchema = z.object({ id: z.string().uuid() });
-const pickSchema = z.object({ id: z.string().uuid(), index: z.coerce.number().int().min(0).max(2) });
-
-/** The API key is checked first, so a missing key leaves no row and costs none of the daily cap. */
-function toolCaller(): { caller: ToolCaller } | { error: string } {
-  try {
-    return { caller: anthropicToolCaller() };
-  } catch (e) {
-    return { error: e instanceof MissingApiKeyError ? e.message : "Couldn't reach Claude. Try again." };
-  }
-}
+const startSchema = z.object({ postId: z.uuid(), mode: z.enum(RECREATE_MODES) });
+const pickSchema = z.object({ id: z.uuid(), index: z.coerce.number().int().min(0).max(2) });
 
 function afterStart(result: StartResult, userId: string, caller: ToolCaller): RecreateActionResult {
   if (!result.ok) return { error: result.error, liveId: result.liveId };
@@ -63,11 +54,11 @@ export async function pickRecreateOption(formData: FormData): Promise<{ error: s
 
 async function restart(formData: FormData): Promise<RecreateActionResult> {
   const { supabase, user } = await requireContentOwner();
-  const input = idSchema.safeParse({ id: formData.get("id") });
-  if (!input.success) return { error: "That card was not found." };
+  const id = formId(formData);
+  if (!id) return { error: "That card was not found." };
   const made = toolCaller();
   if ("error" in made) return { error: made.error };
-  const result = await regenerate(supabaseRecreateDb(supabase, user.id), input.data.id, new Date());
+  const result = await regenerate(supabaseRecreateDb(supabase, user.id), id, new Date());
   return afterStart(result, user.id, made.caller);
 }
 

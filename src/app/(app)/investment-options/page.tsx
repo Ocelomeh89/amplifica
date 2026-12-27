@@ -80,7 +80,7 @@ export default async function InvestmentOptionsPage() {
 
       <CheckinsCard
         checkins={[...data.checkins].reverse().map((c) => ({
-          id: c.id as string,
+          id: c.id ?? "",
           month: c.month,
           optionName: nameOf(c.optionId),
           value: c.value,

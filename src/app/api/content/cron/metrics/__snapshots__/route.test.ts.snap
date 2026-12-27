@@ -1,0 +1,194 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the daily content cron > a failing competitors step is reported and the rest still run 1`] = `
+[
+  "content competitor cron failed",
+]
+`;
+
+exports[`the daily content cron > a failing conclusions step is reported and the rest still run 1`] = `
+[
+  "content test conclusions failed",
+]
+`;
+
+exports[`the daily content cron > a failing digests step is reported and the rest still run 1`] = `
+[
+  "content gate digest failed",
+]
+`;
+
+exports[`the daily content cron > a failing discovery step is reported and the rest still run 1`] = `
+[
+  "content discovery cron failed",
+]
+`;
+
+exports[`the daily content cron > a failing gate step is reported and the rest still run 1`] = `
+[
+  "content gate sweep failed",
+]
+`;
+
+exports[`the daily content cron > a failing released step is reported and the rest still run 1`] = `
+[
+  "content skip release failed",
+]
+`;
+
+exports[`the daily content cron > a failing tests step is reported and the rest still run 1`] = `
+[
+  "content tests cron failed",
+]
+`;
+
+exports[`the daily content cron > a failing today step is reported and the rest still run 1`] = `
+[
+  "content today cron failed",
+]
+`;
+
+exports[`the daily content cron > backfill=dry runs only that pass, dry unless asked to run 1`] = `
+{
+  "body": {
+    "backfill": "dry",
+    "done": "backfill",
+  },
+  "calls": [
+    "backfill {"claude":"60000ms, 0 retries","dryRun":true,"limit":25}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > backfill=run runs only that pass, dry unless asked to run 1`] = `
+{
+  "body": {
+    "backfill": "run",
+    "done": "backfill",
+  },
+  "calls": [
+    "backfill {"claude":"60000ms, 0 retries","dryRun":false,"limit":25}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > competitors=now adds the competitor and creator steps to a one-platform run, forced 1`] = `
+{
+  "body": {
+    "competitors": {
+      "done": "competitors",
+    },
+    "conclusions": 0,
+    "digests": 0,
+    "discovery": {
+      "done": "discovery",
+    },
+    "followers": null,
+    "gate": null,
+    "ok": true,
+    "platforms": {},
+    "released": null,
+    "tests": null,
+    "today": {
+      "done": "today",
+    },
+  },
+  "calls": [
+    "metrics {"userId":"owner","pulls":["youtube"]}",
+    "competitors {"force":true,"claude":"1000ms, 0 retries"}",
+    "discovery {"force":true}",
+    "today {"claude":"1000ms, 0 retries"}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > runs every step in order, with its Claude limits 1`] = `
+{
+  "body": {
+    "competitors": {
+      "done": "competitors",
+    },
+    "conclusions": {
+      "done": "conclusions",
+    },
+    "digests": {
+      "done": "digests",
+    },
+    "discovery": {
+      "done": "discovery",
+    },
+    "followers": {
+      "done": "followers",
+    },
+    "gate": {
+      "done": "gate",
+    },
+    "ok": true,
+    "platforms": {},
+    "released": {
+      "done": "released",
+    },
+    "tests": {
+      "done": "tests",
+    },
+    "today": {
+      "done": "today",
+    },
+  },
+  "calls": [
+    "metrics {"userId":"owner","pulls":["instagram","youtube","beehiiv"]}",
+    "followers {}",
+    "tests {"userId":"owner"}",
+    "competitors {"force":false,"claude":"1000ms, 0 retries"}",
+    "discovery {"force":false}",
+    "released {}",
+    "today {"claude":"1000ms, 0 retries"}",
+    "gate {"claude":"30000ms, 0 retries","limit":20}",
+    "digests {}",
+    "conclusions {"claude":"30000ms, 0 retries"}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > topics=dry runs only that pass, dry unless asked to run 1`] = `
+{
+  "body": {
+    "done": "topics",
+    "topics": "dry",
+  },
+  "calls": [
+    "topics {"claude":"60000ms, 0 retries","dryRun":true,"limit":100,"after":null}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > topics=run runs only that pass, dry unless asked to run 1`] = `
+{
+  "body": {
+    "done": "topics",
+    "topics": "run",
+  },
+  "calls": [
+    "topics {"claude":"60000ms, 0 retries","dryRun":false,"limit":100,"after":null}",
+  ],
+  "status": 200,
+}
+`;
+
+exports[`the daily content cron > topics=run&after=2026-12-01 runs only that pass, dry unless asked to run 1`] = `
+{
+  "body": {
+    "done": "topics",
+    "topics": "run",
+  },
+  "calls": [
+    "topics {"claude":"60000ms, 0 retries","dryRun":false,"limit":100,"after":"2026-12-01"}",
+  ],
+  "status": 200,
+}
+`;

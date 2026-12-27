@@ -28,9 +28,10 @@ export default async function ContentPerformancePage({ searchParams }: { searchP
   // Baselines and scores come from every post; the filter only narrows what is shown.
   const { cards, visibleIds, scores } = filteredCards(posts, filters, now, window);
   const scoreOf = new Map(scores.map((s) => [s.id, s]));
-  const rows = normalized.filter((n) => visibleIds.has(n.id)).map((n) => {
-    const p = byId.get(n.id)!;
-    const s = scoreOf.get(n.id)!;
+  const rows = normalized.filter((n) => visibleIds.has(n.id)).flatMap((n) => {
+    const p = byId.get(n.id);
+    const s = scoreOf.get(n.id);
+    if (!p || !s) return [];
     // The views series is server-only: keep it out of the client table's props.
     const { series: _series, ...rest } = n as typeof n & { series?: unknown };
     void _series;

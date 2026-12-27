@@ -179,7 +179,7 @@ export function renderRecreateTurn(a: {
 /** Provenance is the source post, so this app-only schema extends the shared idea schema and the shared contract stays as it is. */
 export const recreatedIdeaSchema = ingestIdeaSchema
   .omit({ source_ref: true, from_hook_backlog: true })
-  .extend({ source_post_id: z.string().uuid() });
+  .extend({ source_post_id: z.uuid() });
 export type RecreatedIdea = z.infer<typeof recreatedIdeaSchema>;
 
 export function recreatedIdea(

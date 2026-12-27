@@ -1,4 +1,5 @@
 import { OPTIONS_PER_QUESTION, QUIZ_LENGTH, QUIZ_VERSION } from "../content";
+import { fromJson } from "@/shared/guards";
 
 // Progress survives a reload (Instagram's in-app browser reloads often). Every
 // access is wrapped: storage can be blocked, full, or hold junk, and the quiz
@@ -18,7 +19,7 @@ export function loadAnswers(): StoredAnswers | null {
       (v) => v === null || (Number.isInteger(v) && v >= 0 && v < OPTIONS_PER_QUESTION)
     );
     if (!valid || parsed.every((v) => v === null)) return null;
-    return parsed as StoredAnswers;
+    return fromJson<StoredAnswers>(parsed);
   } catch {
     return null;
   }

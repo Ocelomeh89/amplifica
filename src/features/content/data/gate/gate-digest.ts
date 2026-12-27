@@ -1,5 +1,6 @@
 import { chicagoIsoDate } from "@/features/content/engine/best-times";
-import { FORMAT_LABEL, type Format } from "@/features/content/engine/types";
+import { FORMAT_LABEL, FORMATS } from "@/features/content/engine/types";
+import { isOneOf } from "@/shared/guards";
 
 // The daily ClickUp digest of ideas that passed the brand gate. The routine used to post every
 // hook right after ingest, before the gate; now the app posts a batch once the gate has settled
@@ -17,7 +18,7 @@ export interface DigestDb {
   markDigested(batch: string, at: string): Promise<void>;
 }
 
-const label = (format: string) => FORMAT_LABEL[format as Format] ?? format;
+const label = (format: string) => (isOneOf(FORMATS, format) ? FORMAT_LABEL[format] : format);
 
 export function renderDigest(a: { date: string; passed: { id: string; format: string; hook: string }[]; failed: number; siteUrl: string }): string {
   const lines = [`**Content ideas for ${a.date}**: ${a.passed.length} passed the brand gate`, ""];

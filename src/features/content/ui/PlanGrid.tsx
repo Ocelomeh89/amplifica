@@ -11,7 +11,7 @@ export default function PlanGrid({ slots }: { slots: Slot[] }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
       {days.map((weekday) => {
-        const day = slots.find((s) => s.weekday === weekday)!.day;
+        const day = slots.find((s) => s.weekday === weekday)?.day;
         return (
           <section key={weekday} className="border border-edge rounded-lg p-3">
             <h3 className="text-sm font-medium mb-2">{WEEKDAYS[weekday]} <span className="text-sub font-normal">{day}</span></h3>

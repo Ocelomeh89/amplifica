@@ -64,7 +64,6 @@ export const DECLINE_CHIPS = ["wrong audience", "too salesy", "not my lane", "to
 
 // From the 2026-11-14 spike (see the plan's "Spike result"): the keyword search won.
 export const OWN_INSTAGRAM_USERNAME = "amplificawealth";
-export const DISCOVERY_SOURCES = ["keywords"] as const;
 export const DISCOVERY_HOPS: 1 | 2 = 1;
 
 export type SampleReel = { shortcode: string; url: string; posted_at: string; views: number | null; caption: string };

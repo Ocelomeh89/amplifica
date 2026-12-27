@@ -30,7 +30,7 @@ import {
 } from "@/features/content/engine/test-lab-card";
 import { pickQuestions, type Held, type PickerInput, type Question } from "@/features/content/engine/test-lab-picker";
 import { MAX_DROPPED, PROPOSALS_PER_DAY, STALE_PROPOSING_MINUTES, type VersionLabel } from "@/features/content/engine/test-lab-verdict";
-import { chicagoIsoDate } from "@/features/content/engine/best-times";
+import { chicagoDayStart, chicagoIsoDate } from "@/features/content/engine/best-times";
 import {
   DOUBLE_DOWN_MIN_WEEKS,
   shouldPromote,
@@ -40,7 +40,8 @@ import {
 } from "@/features/content/engine/test-lab-verdict";
 import { addedFigures, gatePiece, gateRecord, type GateRecord } from "../gate/brand-gate";
 import type { ToolCaller } from "../claude";
-import { chicagoDayStart } from "../recreate/recreate";
+import { MINUTE } from "../job";
+import { messageOf } from "@/shared/guards";
 
 // Trial Reel tests (slice B): the flow, over a TestsDb so every branch is testable without a database.
 // A proposal is a `proposing` row, filled in after the response; the first valid question the writer and the
@@ -137,13 +138,11 @@ export interface TestsDb {
   close(id: string, status: "skipped" | "not_run", reason: string): Promise<boolean>;
 }
 
-const MINUTE = 60_000;
 /**
  * Seconds one question can take at worst: the card call 60, the gate check and its re-check 120, the type check 60.
  * Another question is not started without that much left of the 300 second budget.
  */
 const NEED_SECONDS = 240;
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 export async function startProposal(
   db: TestsDb,
@@ -164,50 +163,40 @@ export async function startProposal(
 
 const versionValue = (q: Question, label: VersionLabel) => (label === "a" ? q.a : q.b);
 
+const linesOf = (v: string | string[] | undefined) => (Array.isArray(v) ? v : (v ?? "").split("\n")).map((l) => l.trim()).filter(Boolean);
+
+/** Whether a rewritten version is still the thing being tested. A card style is read off the text; a hook type or topic is asked. */
+async function stillTests(caller: ToolCaller, q: Question, version: VersionDraft, pillarTopics: string[]): Promise<boolean> {
+  const value = versionValue(q, version.label);
+  if (q.kind === "card") return cardStyleOf(version.hook, version.card_text) === value;
+  try {
+    const raw = await caller.call({
+      system: checkSystemPrompt(q.kind),
+      text: renderCheckTurn(q.kind, version, pillarTopics),
+      tool: { name: CHECK_TOOL_NAME, description: "Record which one this Reel is.", schema: checkToolSchema(q.kind, pillarTopics) },
+      maxTokens: 500,
+    });
+    return Object.values(versionCheckSchema(q.kind, pillarTopics).parse(raw)).includes(value);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Gates one version with a single rewrite. Null when the gate does not pass it, when it passes under another
  * pillar, when the text no longer fits the shape, or when a rewrite changed the thing being tested.
  */
-export async function gateVersion(
-  caller: ToolCaller,
-  q: Question,
-  v: VersionDraft,
-  pillarTopics: string[],
-  now: Date
-): Promise<{ version: VersionDraft; gate: GateRecord } | null> {
-  const fields: GateFields = { hook: v.hook, outline: v.outline, ...(v.card_text !== "" ? { card: v.card_text } : {}) };
+export async function gateVersion(caller: ToolCaller, q: Question, v: VersionDraft, pillarTopics: string[], now: Date): Promise<{ version: VersionDraft; gate: GateRecord } | null> {
+  const fields: GateFields = { hook: v.hook, outline: v.outline, ...(v.card_text !== "" && { card: v.card_text }) };
   const outcome = await gatePiece(caller, { format: "reel", fields }, { rewrite: true });
   if (outcome.status !== "passed" || outcome.result.pillar !== q.held.pillar) return null;
 
   const hook = String(outcome.fields.hook ?? "").trim();
-  const outlineRaw = outcome.fields.outline;
-  const outline = (Array.isArray(outlineRaw) ? outlineRaw : String(outlineRaw ?? "").split("\n")).map((l) => l.trim()).filter(Boolean);
-  const cardRaw = outcome.fields.card;
-  const card_text = v.card_text === "" ? "" : String(Array.isArray(cardRaw) ? cardRaw.join(" ") : (cardRaw ?? "")).trim();
+  const outline = linesOf(outcome.fields.outline);
+  const card_text = v.card_text === "" ? "" : [outcome.fields.card ?? ""].flat().join(" ").trim();
   if (hook === "" || hook.length > TEST_HOOK_MAX || outline.length < OUTLINE_MIN || outline.length > OUTLINE_MAX) return null;
   const version: VersionDraft = { label: v.label, hook, card_text, outline };
-
-  if (outcome.rewritten) {
-    const value = versionValue(q, v.label);
-    if (q.kind === "card") {
-      if (cardStyleOf(hook, card_text) !== value) return null;
-    } else {
-      try {
-        const raw = await caller.call({
-          system: checkSystemPrompt(q.kind),
-          text: renderCheckTurn(q.kind, version, pillarTopics),
-          tool: { name: CHECK_TOOL_NAME, description: "Record which one this Reel is.", schema: checkToolSchema(q.kind, pillarTopics) },
-          maxTokens: 500,
-        });
-        const parsed = versionCheckSchema(q.kind, pillarTopics).safeParse(raw);
-        if (!parsed.success) return null;
-        const named = q.kind === "topic" ? (parsed.data as { topic: string }).topic : (parsed.data as { hook_type: string }).hook_type;
-        if (named !== value) return null;
-      } catch {
-        return null;
-      }
-    }
-  }
+  if (outcome.rewritten && !(await stillTests(caller, q, version, pillarTopics))) return null;
   return { version, gate: gateRecord(outcome.result, outcome.rewritten, now) };
 }
 
@@ -230,96 +219,61 @@ function buildVersions(q: Question, out: CardOut): [VersionDraft, VersionDraft] 
   ];
 }
 
+type Card = { why: string; notes: CardOut["notes"]; versions: VersionInsert[] };
+
+/** One question's card with both versions through the brand gate, or why it was dropped. */
+async function makeCard(db: TestsDb, caller: ToolCaller, q: Question, now: Date): Promise<{ card: Card } | { dropped: string }> {
+  const { rules, pillarTopics, ...ctx } = await db.writerContext(q);
+  const raw = await caller.call({
+    system: cardSystemPrompt(rules),
+    text: renderCardTurn({ question: q, ...ctx }),
+    tool: { name: CARD_TOOL_NAME, description: "Record the card for this Trial Reel test.", schema: cardToolSchema(), empty: "Claude returned no card.", truncated: "Claude ran out of room writing the card. Try again." },
+    maxTokens: 4000,
+  });
+  const parsed = cardOutputSchema(q).safeParse(raw);
+  if (!parsed.success) return { dropped: "The card did not have the right shape." };
+  const drafts = buildVersions(q, parsed.data);
+  if (!drafts || !oneDifference(q.kind, drafts[0], drafts[1])) return { dropped: "The two versions differed in more than the one thing." };
+
+  const [a, b] = await Promise.all(drafts.map((d) => gateVersion(caller, q, d, pillarTopics, now)));
+  if (!a || !b) return { dropped: "A version did not pass the brand check." };
+  if (!oneDifference(q.kind, a.version, b.version)) return { dropped: "The brand rewrite changed a part both versions share." };
+
+  const { why, notes } = parsed.data;
+  // A cut test has one idea for both versions; a topic test has one each.
+  const ideaFor = (label: VersionLabel) => q.ideaIds[q.kind === "topic" && label === "b" ? 1 : 0] ?? null;
+  const versions = [a, b].map(({ version, gate }) => ({ ...version, value: versionValue(q, version.label), idea_id: ideaFor(version.label), gate }));
+  return { card: { why, notes, versions } };
+}
+
+/** Opens the first question whose card survives. Throws the reason when none does; `dropped` collects the ones that did not. */
+async function propose(db: TestsDb, caller: ToolCaller, id: string, now: Date, timeLeft: () => number, dropped: Dropped[]): Promise<void> {
+  const input = await db.pickerInput(now);
+  for (const q of pickQuestions(input)) {
+    if (timeLeft() < NEED_SECONDS) throw new Error("Ran out of time. Try again.");
+    const question = questionText(q, (v) => (q.variable === "topic" ? topicLabel(v, input.topics) : valueLabel(v)));
+    const made = await makeCard(db, caller, q, now);
+    if ("card" in made) {
+      const { versions, ...card } = made.card;
+      const { kind, variable, a, b, held, rule, reason } = q;
+      // False means the row was failed or stale meanwhile: nothing more to do.
+      await db.openTest(id, { kind, variable, value_a: a, value_b: b, held, rule, question, reason, ...card, dropped, opened_at: now.toISOString() }, versions);
+      return;
+    }
+    dropped.push({ question, why: made.dropped });
+    if (dropped.length >= MAX_DROPPED) throw new Error("Three proposed tests did not meet the brand standard. Nothing was proposed.");
+  }
+  throw new Error("No test is left to propose.");
+}
+
 /** Writes the proposal's outcome. Never throws: it runs after the response. */
 export async function runProposal(db: TestsDb, caller: ToolCaller, id: string, now: Date, timeLeft: () => number): Promise<void> {
   const dropped: Dropped[] = [];
-  const fail = async (error: string) => {
-    try {
-      await db.failTest(id, error, dropped);
-    } catch {
-      /* the row stays proposing and goes stale */
-    }
-  };
   try {
-    const input = await db.pickerInput(now);
-    const questions = pickQuestions(input);
-    if (questions.length === 0) return await fail("No test is left to propose.");
-    const labelOf = (q: Question) => (v: string) => (q.variable === "topic" ? topicLabel(v, input.topics) : valueLabel(v));
-
-    for (const q of questions) {
-      if (timeLeft() < NEED_SECONDS) return await fail("Ran out of time. Try again.");
-      const text = questionText(q, labelOf(q));
-      const drop = async (why: string) => {
-        dropped.push({ question: text, why });
-        if (dropped.length >= MAX_DROPPED) {
-          await fail("Three proposed tests did not meet the brand standard. Nothing was proposed.");
-          return true;
-        }
-        return false;
-      };
-
-      const ctx = await db.writerContext(q);
-      const raw = await caller.call({
-        system: cardSystemPrompt(ctx.rules),
-        text: renderCardTurn({ question: q, ideas: ctx.ideas, skipReasons: ctx.skipReasons, recentHooks: ctx.recentHooks }),
-        tool: { name: CARD_TOOL_NAME, description: "Record the card for this Trial Reel test.", schema: cardToolSchema(), empty: "Claude returned no card.", truncated: "Claude ran out of room writing the card. Try again." },
-        maxTokens: 4000,
-      });
-      const parsed = cardOutputSchema(q).safeParse(raw);
-      if (!parsed.success) {
-        if (await drop("The card did not have the right shape.")) return;
-        continue;
-      }
-      const out = parsed.data as CardOut;
-      const drafts = buildVersions(q, out);
-      if (!drafts || !oneDifference(q.kind, drafts[0], drafts[1])) {
-        if (await drop("The two versions differed in more than the one thing.")) return;
-        continue;
-      }
-
-      const gated = await Promise.all(drafts.map((d) => gateVersion(caller, q, d, ctx.pillarTopics, now)));
-      if (!gated[0] || !gated[1]) {
-        if (await drop("A version did not pass the brand check.")) return;
-        continue;
-      }
-      if (!oneDifference(q.kind, gated[0].version, gated[1].version)) {
-        if (await drop("The brand rewrite changed a part both versions share.")) return;
-        continue;
-      }
-
-      const versions: VersionInsert[] = gated.map((g, k) => ({
-        label: g!.version.label,
-        value: k === 0 ? q.a : q.b,
-        idea_id: q.ideaIds[q.kind === "topic" ? k : 0] ?? null,
-        hook: g!.version.hook,
-        card_text: g!.version.card_text,
-        outline: g!.version.outline,
-        gate: g!.gate,
-      }));
-      const opened = await db.openTest(
-        id,
-        {
-          kind: q.kind,
-          variable: q.variable,
-          value_a: q.a,
-          value_b: q.b,
-          held: q.held,
-          rule: q.rule,
-          question: text,
-          reason: q.reason,
-          why: out.why,
-          notes: out.notes,
-          dropped,
-          opened_at: now.toISOString(),
-        },
-        versions
-      );
-      void opened; // false means the row was failed or stale meanwhile: nothing more to do
-      return;
-    }
-    await fail("No test is left to propose.");
+    await propose(db, caller, id, now, timeLeft, dropped);
   } catch (e) {
-    await fail(message(e));
+    // When this fails too the row stays proposing and goes stale.
+    await db.failTest(id, messageOf(e), dropped).catch(() => undefined);
   }
 }
 
@@ -350,19 +304,19 @@ export async function judgeTest(db: TestsDb, t: TestView, now: Date): Promise<bo
   const verdict = testVerdict(a.typed_views, b.typed_views);
   const [labels, median] = await Promise.all([db.labels(), db.median24h(now)]);
   const at = now.toISOString();
-  const reading = (v: VersionRow) => ({
+  const reading = (v: VersionRow, views: number) => ({
     label: v.label,
-    views_24h: v.typed_views as number,
+    views_24h: views,
     saves_24h: v.typed_saves,
     shares_24h: v.typed_shares,
     read_at: at,
-    promote: shouldPromote(v.typed_views as number, median),
+    promote: shouldPromote(views, median),
   });
   return db.judge(t.id, {
     verdict,
     verdict_line: verdictLine({ variable: t.variable, a: { label: labelFor(labels, t.variable, a.value), views: a.typed_views }, b: { label: labelFor(labels, t.variable, b.value), views: b.typed_views }, verdict }),
     judged_at: at,
-    versions: [reading(a), reading(b)],
+    versions: [reading(a, a.typed_views), reading(b, b.typed_views)],
   });
 }
 
@@ -434,11 +388,25 @@ export async function readResult(db: TestsDb, deps: Effects, a: { userId: string
 /** Seconds a conclusion needs: one short Claude call. */
 const CONCLUSION_NEEDS_SECONDS = 45;
 
+/** One judged test's conclusion. Kept only with at most two sentences and no figure the numbers lack. */
+async function writeConclusion(db: TestsDb, caller: ToolCaller, t: TestView, labels: Record<string, string>): Promise<boolean> {
+  const turn = renderConclusionTurn(t, (v) => labelFor(labels, t.variable ?? "", v));
+  const raw = await caller.call({
+    system: conclusionSystemPrompt(),
+    text: turn,
+    tool: { name: CONCLUSION_TOOL_NAME, description: "Record the two-sentence conclusion.", schema: conclusionToolSchema() },
+    maxTokens: 500,
+  });
+  const text = conclusionSchema.safeParse(raw).data?.conclusion;
+  if (text === undefined || sentenceCount(text) > CONCLUSION_MAX_SENTENCES || addedFigures({ turn }, { conclusion: text }).length > 0) return false;
+  await db.setConclusion(t.id, text);
+  return true;
+}
+
 /**
- * Writes the two-sentence conclusion for each judged test that has none. It is analysis for Miguel, not content, so
- * it skips the brand gate (like the review's why sentences). A conclusion is kept only with at most two sentences
- * and no figure the numbers lack; otherwise the page keeps showing the verdict line and the next run tries again.
- * Never throws. Returns how many were stored.
+ * Writes the conclusion for each judged test that has none. It is analysis for Miguel, not content, so it skips the
+ * brand gate (like the review's why sentences). Without a kept conclusion the page keeps showing the verdict line and
+ * the next run tries again. Never throws. Returns how many were stored.
  */
 export async function writeConclusions(db: TestsDb, caller: ToolCaller, timeLeft: () => number): Promise<number> {
   let written = 0;
@@ -446,23 +414,8 @@ export async function writeConclusions(db: TestsDb, caller: ToolCaller, timeLeft
     const [pending, labels] = await Promise.all([db.withoutConclusion(), db.labels()]);
     for (const t of pending) {
       if (timeLeft() < CONCLUSION_NEEDS_SECONDS) break;
-      try {
-        const turn = renderConclusionTurn(t, (v) => labelFor(labels, t.variable ?? "", v));
-        const raw = await caller.call({
-          system: conclusionSystemPrompt(),
-          text: turn,
-          tool: { name: CONCLUSION_TOOL_NAME, description: "Record the two-sentence conclusion.", schema: conclusionToolSchema() },
-          maxTokens: 500,
-        });
-        const parsed = conclusionSchema.safeParse(raw);
-        if (!parsed.success) continue;
-        const text = parsed.data.conclusion;
-        if (sentenceCount(text) > CONCLUSION_MAX_SENTENCES || addedFigures({ turn }, { conclusion: text }).length > 0) continue;
-        await db.setConclusion(t.id, text);
-        written += 1;
-      } catch {
-        /* this one stays on its verdict line and is tried again at the next cron */
-      }
+      // A failed call leaves this one on its verdict line; it is tried again at the next cron.
+      if (await writeConclusion(db, caller, t, labels).catch(() => false)) written += 1;
     }
   } catch {
     /* nothing to write this run */

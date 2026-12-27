@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeRoutine } from "@/features/content/data/api-auth";
 import { startProposalInBackground } from "@/features/content/data/test-lab/test-lab-run";
+import { messageOf } from "@/shared/guards";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -19,6 +20,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: r.error }, { status: 500 });
   } catch (e) {
     console.error("content test propose failed", e);
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: messageOf(e) }, { status: 500 });
   }
 }

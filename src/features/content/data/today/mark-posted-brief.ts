@@ -1,8 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/supabase/database.types";
 import { BRIEF_TAG_CONFIDENCE, JUDGE_DAY, tagsFromRecipe } from "@/features/content/engine/experiments";
-
-const DAY = 86_400_000;
+import { DAY } from "../job";
+import { fromJson } from "@/shared/guards";
+import { type Platform } from "@/features/content/engine/types";
 
 /**
  * When a brief's idea is marked posted: link the experiment to the post and set its
@@ -13,7 +14,7 @@ const DAY = 86_400_000;
 export async function linkBriefExperiment(
   supabase: SupabaseClient<Database>,
   userId: string,
-  a: { ideaId: string; platform: string; externalId: string; now: Date }
+  a: { ideaId: string; platform: Platform; externalId: string; now: Date }
 ): Promise<void> {
   const { data: exp } = await supabase
     .from("content_experiments")
@@ -28,7 +29,7 @@ export async function linkBriefExperiment(
     .from("content_posts")
     .select("id, posted_at, tagged_at, hook_used")
     .eq("user_id", userId)
-    .eq("platform", a.platform as "instagram")
+    .eq("platform", a.platform)
     .eq("external_id", a.externalId)
     .maybeSingle();
   if (!post) return;
@@ -42,7 +43,7 @@ export async function linkBriefExperiment(
   if (error) throw new Error(error.message);
 
   if (a.platform === "instagram" && post.tagged_at === null) {
-    const base = tagsFromRecipe((exp.recipe ?? {}) as Record<string, string>, post.hook_used, a.now);
+    const base = tagsFromRecipe(fromJson<Record<string, string> | null>(exp.recipe) ?? {}, post.hook_used, a.now);
     // A post made from a brief is tagged here and never reaches the tagging routine, so it takes its idea's topic now.
     const { data: idea } = await supabase.from("content_ideas").select("topic").eq("id", a.ideaId).eq("user_id", userId).maybeSingle();
     const topic = idea?.topic ?? "";

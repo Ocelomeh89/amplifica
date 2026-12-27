@@ -1,3 +1,4 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLAUDE_CLIENT_OPTIONS,
@@ -9,7 +10,7 @@ import {
 } from "./claude";
 
 function fakeClient(content: { type: string; input?: unknown }[]) {
-  const create = vi.fn(async (_args: Record<string, unknown>) => ({ content }));
+  const create = vi.fn(async (_args: Anthropic.MessageCreateParamsNonStreaming) => ({ content }));
   return { client: { messages: { create } }, create };
 }
 

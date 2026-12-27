@@ -11,6 +11,7 @@ import {
   type GateTopic,
 } from "@/features/content/engine/brand";
 import type { ToolCaller } from "../claude";
+import { messageOf } from "@/shared/guards";
 
 // The brand gate: one check (with a rewrite on a fail when asked), then one re-check of the rewrite.
 // Never throws; an API or schema problem is `error`, which callers treat as "not checked yet".
@@ -21,8 +22,6 @@ export type GateOutcome =
   | { status: "error"; error: string };
 
 type Checked = GateResult & { rewrite?: GateFields };
-
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Something went wrong.");
 
 /** Forces a fail when the model passed text that still uses retired vocabulary. */
 function withRetiredWords(r: Checked, fields: GateFields): Checked {
@@ -48,7 +47,7 @@ async function check(caller: ToolCaller, format: string, fields: GateFields, rew
   });
   const parsed = gateOutputSchema(keys, rewrite).safeParse(raw);
   if (!parsed.success) throw new Error(`brand gate: ${parsed.error.issues.map((i) => i.message).join(" ")}`);
-  return withRetiredWords(parsed.data as Checked, fields);
+  return withRetiredWords(parsed.data, fields);
 }
 
 const resultOf = ({ rewrite: _rewrite, ...r }: Checked): GateResult => r;
@@ -59,8 +58,7 @@ const resultOf = ({ rewrite: _rewrite, ...r }: Checked): GateResult => r;
  */
 function withTopic(r: GateResult, topics?: GateTopic[]): GateResult {
   if (!topics || topics.length === 0) return r;
-  const ok = r.pillar !== null && topics.some((t) => t.slug === r.topic && t.pillar === r.pillar);
-  return { ...r, topic: ok ? (r.topic as string) : null };
+  return { ...r, topic: topics.find((t) => t.slug === r.topic && t.pillar === r.pillar)?.slug ?? null };
 }
 
 const textOf = (f: GateFields) => Object.values(f).map((v) => (Array.isArray(v) ? v.join("\n") : v)).join("\n");
@@ -104,7 +102,7 @@ export async function gatePiece(caller: ToolCaller, piece: { format: string; fie
       original,
     };
   } catch (e) {
-    return { status: "error", error: message(e) };
+    return { status: "error", error: messageOf(e) };
   }
 }
 
@@ -120,11 +118,13 @@ export function gateRecord(result: GateResult, rewritten: boolean, now: Date, pr
  * that pass with their result attached. A fail or a gate error drops the option.
  */
 export async function gateOptions<T>(caller: ToolCaller, options: T[], fieldsOf: (o: T) => GateFields, format: string, topics?: GateTopic[]): Promise<(T & { gate: GateResult })[]> {
-  const outcomes = await Promise.all(options.map((o) => gatePiece(caller, { format, fields: fieldsOf(o) }, { rewrite: false, topics })));
-  return options.flatMap((o, k) => {
-    const r = outcomes[k];
-    return r.status === "passed" ? [{ ...o, gate: r.result }] : [];
-  });
+  const kept = await Promise.all(
+    options.map(async (o) => {
+      const r = await gatePiece(caller, { format, fields: fieldsOf(o) }, { rewrite: false, topics });
+      return r.status === "passed" ? [{ ...o, gate: r.result }] : [];
+    })
+  );
+  return kept.flatMap((option) => option);
 }
 
 /** The idea columns a picked, gated option writes. */

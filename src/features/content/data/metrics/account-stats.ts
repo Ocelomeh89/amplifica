@@ -1,8 +1,8 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/shared/supabase/database.types";
 import { createAdminClient } from "@/shared/supabase/admin";
 import { chicagoIsoDate } from "@/features/content/engine/best-times";
+import { queries, type Client } from "../db";
+import { messageOf } from "@/shared/guards";
 
 // The account's follower count, one reading a day, stored by the metrics cron. Instagram reports no follows
 // per Reel, so the weekly review's follows tile is the change between two of these readings.
@@ -25,27 +25,18 @@ export async function storeFollowers(
     await db.upsert({ platform: "instagram", day: chicagoIsoDate(now), followers });
     return { followers, error: null };
   } catch (e) {
-    return { followers: null, error: (e as Error).message };
+    return { followers: null, error: messageOf(e) };
   }
 }
 
-export function supabaseAccountStatsDb(client: SupabaseClient<Database>, userId: string): AccountStatsDb {
+export function supabaseAccountStatsDb(client: Client, userId: string): AccountStatsDb {
+  const q = queries("account stats");
   const table = () => client.from("content_account_stats");
+  const readings = () => table().select("day, followers").eq("user_id", userId).eq("platform", "instagram");
   return {
-    async upsert(row) {
-      const { error } = await table().upsert({ user_id: userId, ...row }, { onConflict: "user_id,platform,day" });
-      if (error) throw new Error(`account stats upsert: ${error.message}`);
-    },
-    async latest() {
-      const { data, error } = await table().select("day, followers").eq("user_id", userId).eq("platform", "instagram").order("day", { ascending: false }).limit(1);
-      if (error) throw new Error(`account stats latest: ${error.message}`);
-      return data?.[0] ?? null;
-    },
-    async between(from, to) {
-      const { data, error } = await table().select("day, followers").eq("user_id", userId).eq("platform", "instagram").gte("day", from).lte("day", to).order("day");
-      if (error) throw new Error(`account stats between: ${error.message}`);
-      return data ?? [];
-    },
+    upsert: (row) => q.run("upsert", table().upsert({ user_id: userId, ...row }, { onConflict: "user_id,platform,day" })),
+    latest: () => q.first("latest", readings().order("day", { ascending: false }).limit(1)),
+    between: (from, to) => q.rows("between", readings().gte("day", from).lte("day", to).order("day")),
   };
 }
 
