@@ -3,7 +3,7 @@ import { baselineGroup, dayViews, latestViews, percentile, viewsBaselines, views
 
 const pt = (at: string, views: number | null): SeriesPoint => ({ at, views });
 const reel = (id: string, posted_at: string, series: SeriesPoint[]): PostForBaseline => ({
-  id, platform: "instagram", format: "reel", media_type: "reel", posted_at, series,
+  id, platform: "instagram", account: "me", format: "reel", media_type: "reel", posted_at, series,
 });
 /** One snapshot a day at 10:00 UTC starting the day after posting: index i is day i + 1. */
 const daily = (postedAt: string, viewsByDay: number[]): SeriesPoint[] =>
@@ -15,12 +15,24 @@ const daily = (postedAt: string, viewsByDay: number[]): SeriesPoint[] =>
   });
 
 describe("baselineGroup", () => {
+  it("keeps two Instagram accounts apart: each post is measured against its own account's usual views", () => {
+    const at = (d: number) => new Date(Date.UTC(2026, 9, d)).toISOString();
+    const reel = (id: string, account: string, views: number): PostForBaseline => ({
+      id, platform: "instagram", account, format: "reel", media_type: "reel", posted_at: at(1), series: [{ at: at(20), views }],
+    });
+    const posts = [...[10, 10, 20].map((v, i) => reel(`small${i}`, "small", v)), ...[200, 200, 400].map((v, i) => reel(`big${i}`, "big", v))];
+    const { baselines, scores } = scorePosts(posts, new Date(at(25)));
+    expect(baselines.get("instagram:reel:small")?.p50).toBe(10);
+    expect(baselines.get("instagram:reel:big")?.p50).toBe(200);
+    expect(scores.find((x) => x.id === "small2")?.multiplier.n_views).toBe(2);
+    expect(scores.find((x) => x.id === "big2")?.multiplier.n_views).toBe(2);
+  });
   it("groups Instagram by media type and everything else by format", () => {
-    expect(baselineGroup({ platform: "instagram", format: "reel", media_type: "reel" })).toBe("instagram:reel");
-    expect(baselineGroup({ platform: "instagram", format: "", media_type: "carousel" })).toBe("instagram:carousel");
-    expect(baselineGroup({ platform: "instagram", format: "", media_type: "" })).toBe("instagram:unknown");
-    expect(baselineGroup({ platform: "beehiiv", format: "newsletter", media_type: "" })).toBe("beehiiv:newsletter");
-    expect(baselineGroup({ platform: "youtube", format: "reel", media_type: "" })).toBe("youtube:reel");
+    expect(baselineGroup({ platform: "instagram", account: "me", format: "reel", media_type: "reel" })).toBe("instagram:reel:me");
+    expect(baselineGroup({ platform: "instagram", account: "me", format: "", media_type: "carousel" })).toBe("instagram:carousel:me");
+    expect(baselineGroup({ platform: "instagram", account: "me", format: "", media_type: "" })).toBe("instagram:unknown:me");
+    expect(baselineGroup({ platform: "beehiiv", account: "", format: "newsletter", media_type: "" })).toBe("beehiiv:newsletter");
+    expect(baselineGroup({ platform: "youtube", account: "", format: "reel", media_type: "" })).toBe("youtube:reel");
   });
 });
 
@@ -72,7 +84,7 @@ describe("viewsBaselines", () => {
       reel("old2", "2026-09-02T12:00:00Z", daily("2026-09-02T12:00:00Z", [200, 300, 400, 480, 520, 560, 600])),
       reel("young", "2026-10-15T12:00:00Z", daily("2026-10-15T12:00:00Z", [5000, 6000])), // 3 days old
     ];
-    const b = viewsBaselines(posts, now).get("instagram:reel")!;
+    const b = viewsBaselines(posts, now).get("instagram:reel:me")!;
     expect(b.count).toBe(2); // young excluded
     expect(b.p50).toBe(450); // 300 and 600
     expect(b.day[7].median).toBe(450);
@@ -82,11 +94,11 @@ describe("viewsBaselines", () => {
   });
   it("flags thin at 7 posts and not at 8, separately for settled and day 7", () => {
     const settledOnly = Array.from({ length: 8 }, (_, i) => reel(`s${i}`, "2026-08-20T12:00:00Z", [{ at: "2026-10-17T10:00:00Z", views: 100 + i }]));
-    const b = viewsBaselines(settledOnly, now).get("instagram:reel")!;
+    const b = viewsBaselines(settledOnly, now).get("instagram:reel:me")!;
     expect(b.thin).toBe(false);
     expect(b.day[7].count).toBe(0);
     expect(b.day[7].thin).toBe(true);
-    const seven = viewsBaselines(settledOnly.slice(0, 7), now).get("instagram:reel")!;
+    const seven = viewsBaselines(settledOnly.slice(0, 7), now).get("instagram:reel:me")!;
     expect(seven.thin).toBe(true);
   });
   it("ignores posts outside the 90-day window and keeps groups apart", () => {
@@ -96,8 +108,8 @@ describe("viewsBaselines", () => {
       { ...reel("car", "2026-08-01T12:00:00Z", [{ at: "2026-10-17T10:00:00Z", views: 10 }]), format: "", media_type: "carousel" },
     ];
     const m = viewsBaselines(posts, now);
-    expect(m.get("instagram:reel")!.p50).toBe(100);
-    expect(m.get("instagram:carousel")!.p50).toBe(10);
+    expect(m.get("instagram:reel:me")!.p50).toBe(100);
+    expect(m.get("instagram:carousel:me")!.p50).toBe(10);
   });
 });
 

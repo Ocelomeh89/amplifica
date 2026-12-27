@@ -6,7 +6,7 @@ import { directionWords, postFigures } from "./post-figures";
 function post(over: Partial<NormalizedPost> = {}): NormalizedPost {
   return {
     id: "p",
-    platform: "instagram",
+    platform: "instagram", account: "me",
     format: "reel",
     media_type: "reel",
     pillar: "",

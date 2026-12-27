@@ -15,6 +15,8 @@ describe("parseWindow", () => {
 describe("groupLabel", () => {
   it("names known groups and falls back to the id", () => {
     expect(groupLabel("instagram:reel")).toBe("Reels");
+    expect(groupLabel("instagram:reel:me")).toBe("Reels @me");
+    expect(groupLabel("instagram:reel:")).toBe("Reels");
     expect(groupLabel("whatever:x")).toBe("whatever:x");
   });
 });

@@ -5,7 +5,7 @@ import type { NormalizedPost } from "./normalize";
 function np(over: Partial<NormalizedPost>): NormalizedPost {
   return {
     id: "x",
-    platform: "instagram",
+    platform: "instagram", account: "me",
     format: "reel",
     media_type: "reel",
     pillar: "cycle",

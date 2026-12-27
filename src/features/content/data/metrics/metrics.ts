@@ -6,7 +6,7 @@ import { keysOf, messageOf } from "@/shared/guards";
 // without Supabase. Idempotent by construction: posts and comments are
 // insert-ignore, snapshots are append-only.
 
-export type PostRow = { user_id: string; platform: Platform; external_id: string; url: string; format: string; posted_at: string; caption: string };
+export type PostRow = { user_id: string; platform: Platform; account: string; external_id: string; url: string; format: string; posted_at: string; caption: string };
 export type PostKey = { id: string; platform: Platform; external_id: string };
 export type SnapshotRow = { user_id: string; post_id: string; captured_at: string; metrics: MetricSnapshot };
 export type CommentRow = {
@@ -23,8 +23,8 @@ export type CommentRow = {
 export interface MetricsDb {
   /** Insert-ignore on (user_id, platform, external_id); returns ids for every key, new or existing. */
   upsertPosts(rows: PostRow[]): Promise<PostKey[]>;
-  /** Refreshes media_type and thumbnail_url on existing posts, nothing else. Never throws; returns the rows updated. */
-  updatePostMedia(rows: { id: string; media_type?: string; thumbnail_url?: string }[]): Promise<number>;
+  /** Refreshes account, media_type and thumbnail_url on existing posts, nothing else. Never throws; returns the rows updated. */
+  updatePostMedia(rows: { id: string; account?: string; media_type?: string; thumbnail_url?: string }[]): Promise<number>;
   insertSnapshots(rows: SnapshotRow[]): Promise<number>;
   /** Insert-ignore on (user_id, kind, external_id). */
   upsertComments(rows: CommentRow[]): Promise<number>;
@@ -38,6 +38,7 @@ export async function storePull(db: MetricsDb, userId: string, pull: Pull, captu
     pull.posts.map((p) => ({
       user_id: userId,
       platform: p.platform,
+      account: p.account,
       external_id: p.external_id,
       url: p.url,
       format: p.format,
@@ -49,9 +50,9 @@ export async function storePull(db: MetricsDb, userId: string, pull: Pull, captu
 
   const mediaRows = pull.posts.flatMap((p) => {
     const id = idOf.get(`${p.platform}:${p.external_id}`);
-    if (!id || (p.media_type === "" && p.thumbnail_url === "")) return [];
+    if (!id || (p.account === "" && p.media_type === "" && p.thumbnail_url === "")) return [];
     // Only non-empty fields: an unrecognised type or a missing thumbnail must not blank what is stored.
-    return [{ id, ...(p.media_type !== "" ? { media_type: p.media_type } : {}), ...(p.thumbnail_url !== "" ? { thumbnail_url: p.thumbnail_url } : {}) }];
+    return [{ id, ...(p.account !== "" ? { account: p.account } : {}), ...(p.media_type !== "" ? { media_type: p.media_type } : {}), ...(p.thumbnail_url !== "" ? { thumbnail_url: p.thumbnail_url } : {}) }];
   });
   const media = mediaRows.length ? await db.updatePostMedia(mediaRows) : 0;
 

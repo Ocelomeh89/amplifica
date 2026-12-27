@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { median, normalizePosts, rate, type PostForMath } from "./normalize";
 
 const now = new Date("2026-09-21T12:00:00Z");
-const base = { platform: "instagram" as const, format: "reel", media_type: "reel", pillar: "cycle", hook_type: "belief", hook_used: "h", first: null };
+const base = { platform: "instagram" as const, account: "me", format: "reel", media_type: "reel", pillar: "cycle", hook_type: "belief", hook_used: "h", first: null };
 const post = (id: string, posted_at: string, metrics: PostForMath["metrics"]): PostForMath => ({ ...base, id, posted_at, metrics });
 
 describe("median and rate", () => {

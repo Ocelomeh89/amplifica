@@ -24,7 +24,7 @@ export type PostRowForView = PostForMath & PostTags & {
 export const SNAPSHOT_PAGE = 1000;
 
 const POST_COLUMNS =
-  "id, platform, format, media_type, thumbnail_url, pillar, hook_type, hook_used, caption, url, idea_id, posted_at, onscreen_text, message, topic, cta_type, post_style, cover_face, cover_text, cover_number, hook_spoken, hook_onscreen, tag_confidence, tag_locks, tagged_at, is_test";
+  "id, platform, account, format, media_type, thumbnail_url, pillar, hook_type, hook_used, caption, url, idea_id, posted_at, onscreen_text, message, topic, cta_type, post_style, cover_face, cover_text, cover_number, hook_spoken, hook_onscreen, tag_confidence, tag_locks, tagged_at, is_test";
 
 export async function loadSnapshotRows(
   supabase: Client,

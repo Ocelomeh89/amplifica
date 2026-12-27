@@ -181,15 +181,23 @@ describe("media fields and the 90-day window", () => {
   });
 });
 
+describe("the account on a post", () => {
+  const m: IgMedia = { id: "1", media_type: "VIDEO", media_product_type: "REELS", permalink: "https://www.instagram.com/reel/AbC/", timestamp: "2026-12-27T18:48:00+0000" };
+  it("is the username Instagram reports, or blank when it reports none", () => {
+    expect(mapIgMedia({ ...m, username: "miggraf" }, null, []).account).toBe("miggraf");
+    expect(mapIgMedia(m, null, []).account).toBe("");
+  });
+});
+
 describe("pullIgFollowers", () => {
   const env = { apiKey: "key", connectionId: "ca_1", userId: "u1" };
   it("reads the count from the recorded response", async () => {
-    // Recorded 2026-11-13: INSTAGRAM_GET_USER_INFO, ig_user_id "me", fields followers_count. The count sits at data.followers_count.
+    // Recorded 2026-11-13: INSTAGRAM_GET_USER_INFO, ig_user_id "me", the count sits at data.followers_count and the name at data.username.
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ successful: true, data: { followers_count: 4812, id: "1", media_count: 9, username: "u" }, error: null }), { status: 200 }));
-    expect(await pullIgFollowers(env, fetchImpl as unknown as typeof fetch)).toBe(4812);
+    expect(await pullIgFollowers(env, fetchImpl as unknown as typeof fetch)).toEqual({ account: "u", followers: 4812 });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("INSTAGRAM_GET_USER_INFO");
-    expect(JSON.parse(init.body as string).arguments).toMatchObject({ ig_user_id: "me", fields: "followers_count" });
+    expect(JSON.parse(init.body as string).arguments).toMatchObject({ ig_user_id: "me", fields: "username,followers_count" });
   });
   it("is null when the key is unset", async () => {
     expect(await pullIgFollowers({ connectionId: "ca_1" })).toBeNull();

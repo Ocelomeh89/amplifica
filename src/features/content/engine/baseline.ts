@@ -22,6 +22,7 @@ export type SeriesPoint = { at: string; views: number | null; saves?: number | n
 export type PostForBaseline = {
   id: string;
   platform: Platform;
+  account: string;
   format: string;
   media_type: string;
   posted_at: string;
@@ -45,9 +46,9 @@ export function percentile(xs: number[], p: number): number | null {
   return s[lo] + (s[hi] - s[lo]) * (rank - lo);
 }
 
-/** Instagram groups by media type, everything else by format. */
-export function baselineGroup(p: { platform: Platform; format: string; media_type: string }): string {
-  if (p.platform === "instagram") return `instagram:${p.media_type || "unknown"}`;
+/** Instagram groups by account and media type, since two accounts have different usual numbers; everything else by format. */
+export function baselineGroup(p: { platform: Platform; account: string; format: string; media_type: string }): string {
+  if (p.platform === "instagram") return `instagram:${p.media_type || "unknown"}:${p.account}`;
   return `${p.platform}:${p.format}`;
 }
 

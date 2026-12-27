@@ -16,6 +16,7 @@ export const DEFAULT_COMPOSIO_USER_ID = "amplifica-owner";
 
 export type IgMedia = {
   id: string;
+  username?: string;
   caption?: string | null;
   media_type: string;
   media_product_type?: string;
@@ -94,6 +95,7 @@ export function mapIgMedia(m: IgMedia, insights: InsightRow[] | null, comments: 
     : { likes: m.like_count ?? null, comments: m.comments_count ?? null };
   return {
     platform: "instagram",
+    account: m.username ?? "",
     external_id: externalIdFromUrl(m.permalink, "instagram"),
     url: m.permalink,
     format: igFormat(m),
@@ -113,7 +115,7 @@ export function mapIgMedia(m: IgMedia, insights: InsightRow[] | null, comments: 
   };
 }
 
-const MEDIA_FIELDS = "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url";
+const MEDIA_FIELDS = "id,username,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url";
 /** Safety cap on one run; the 90-day window normally stops paging first. */
 export const MAX_ITEMS = 400;
 const CONCURRENCY = 4;
@@ -139,13 +141,16 @@ export async function listIgMedia(env: Required<ComposioEnv>, fetchImpl: typeof 
   return media;
 }
 
-/** The account's total follower count (INSTAGRAM_GET_USER_INFO, recorded 2026-11-13). Null when the env is unset or no count came back; throws on a Composio failure. */
-export async function pullIgFollowers(env: ComposioEnv, fetchImpl: typeof fetch = fetch): Promise<number | null> {
+export type FollowerReading = { account: string; followers: number };
+
+/** The account and its total follower count (INSTAGRAM_GET_USER_INFO, recorded 2026-11-13). Null when the env is unset or no name or count came back; throws on a Composio failure. */
+export async function pullIgFollowers(env: ComposioEnv, fetchImpl: typeof fetch = fetch): Promise<FollowerReading | null> {
   if (!env.apiKey || !env.connectionId) return null;
   const full: Required<ComposioEnv> = { apiKey: env.apiKey, connectionId: env.connectionId, userId: env.userId ?? DEFAULT_COMPOSIO_USER_ID };
-  const info = await composioExecute<{ followers_count?: unknown } | null>("INSTAGRAM_GET_USER_INFO", { ig_user_id: "me", fields: "followers_count" }, full, fetchImpl);
+  const info = await composioExecute<{ username?: unknown; followers_count?: unknown } | null>("INSTAGRAM_GET_USER_INFO", { ig_user_id: "me", fields: "username,followers_count" }, full, fetchImpl);
   const n = info?.followers_count;
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+  if (typeof info?.username !== "string" || typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
+  return { account: info.username, followers: n };
 }
 
 export async function pullInstagram(env: ComposioEnv, fetchImpl: typeof fetch = fetch, now: Date = new Date()): Promise<Pull> {
